@@ -3,7 +3,10 @@
 [![pub package](https://img.shields.io/pub/v/openapi_enum_patch.svg)](https://pub.dev/packages/openapi_enum_patch)
 [![pub points](https://img.shields.io/pub/points/openapi_enum_patch)](https://pub.dev/packages/openapi_enum_patch/score)
 [![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/blob/main/LICENSE)
+[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/blob/main/LICENSE)
+[![playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdevelop.github.io/openapi_enum_patch/)
+[![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/openapi_enum_patch)](https://github.com/CtrlAltDevelop/openapi_enum_patch/commits)
 
 Prepare an OpenAPI export for code generation, give real names to the integer
 enums [`swagger_parser`][sp] generates from it, fill in the enum files it skips,
@@ -33,6 +36,13 @@ if (account.status == CrmEnumsAccountStatus.disabled) { … }
 It also tells you which enums you have **not** named yet — the part that
 otherwise silently rots as the API grows.
 
+## Try it
+
+The [playground](https://ctrlaltdevelop.github.io/openapi_enum_patch/) runs the
+audit and the enum generator in your browser: paste a schema and an
+`enum_overrides.yaml` and see what would be reported and generated. Nothing is
+uploaded.
+
 ## Requirements
 
 Dart SDK `^3.12.0` — verified against Dart 3.13.0 and Flutter 3.47.0. This is a
@@ -50,7 +60,7 @@ Or add it to `pubspec.yaml` yourself. It is a build-time tool, so it belongs in
 
 ```yaml
 dev_dependencies:
-  openapi_enum_patch: ">=1.3.1 <2.0.0"
+  openapi_enum_patch: ">=1.4.0 <2.0.0"
   swagger_parser: ">=1.44.1 <2.0.0"   # the generator this wraps
 ```
 
@@ -213,6 +223,14 @@ integer enum is unnamed:
 
 ```bash
 dart run openapi_enum_patch audit --strict
+```
+
+For tooling that reads the report instead of a person, `--json` prints it as
+data (`clean`, `schemaNamed`, and a `findings` list of `issue`, `schemaKey`,
+`className`, `values` and, for duplicates, `detail`):
+
+```bash
+dart run openapi_enum_patch audit --json
 ```
 
 Pair it with a check that generation is reproducible — run the script and fail
@@ -534,4 +552,4 @@ blindly to another project's output would do harm. Keep those in your own repo.
 
 ## License
 
-MIT
+AGPL-3.0-only

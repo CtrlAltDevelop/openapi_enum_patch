@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0
+
+- **`audit --json`** prints the report as JSON (`clean`, `schemaNamed` and a
+  `findings` list) instead of the text block, for CI annotations and
+  dashboards. `--strict` still sets the exit code. The same data is available
+  as `AuditReport.toJson()`.
+- **Live playground** at https://ctrlaltdevelop.github.io/openapi_enum_patch/:
+  paste a schema and an `enum_overrides.yaml` and see the audit and the
+  generated enums, running the package's own code in the browser. Source in
+  `example/web`, published by a new Pages workflow on every merge to `main`.
+- **Faster on large enums.** The audit and `patch` no longer scan a list for
+  every value they check — a 30,000-value enum with 3,000 extra values audits
+  about 5× faster — and `patch` stats each imported model file once instead of
+  once per import. No change to output.
+
 ## 1.3.1
 
 - **Fixes to generated enum member names.**
