@@ -58,9 +58,13 @@ class OutputScanner {
     required Directory modelsDir,
   }) {
     final missing = <String>{};
+    // Every client imports the same shared models, so each stem is checked
+    // against the disk once rather than once per import.
+    final seen = <String>{};
     for (final client in clientFiles(outputDir)) {
       for (final match in _modelImport.allMatches(client.readAsStringSync())) {
         final stem = match.group(1)!;
+        if (!seen.add(stem)) continue;
         if (!File(p.join(modelsDir.path, '$stem.dart')).existsSync()) {
           missing.add(stem);
         }

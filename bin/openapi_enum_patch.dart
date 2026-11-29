@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -78,7 +79,13 @@ Future<void> main(List<String> arguments) async {
         final report = patcher.patchDryRunReport(
           _loadOverrides(p.join(root, args.option('overrides')!)),
         );
-        _printAudit(report, args.option('overrides')!);
+        if (args.flag('json')) {
+          stdout.writeln(
+            const JsonEncoder.withIndent('  ').convert(report.toJson()),
+          );
+        } else {
+          _printAudit(report, args.option('overrides')!);
+        }
         if (args.flag('strict') && !report.isClean) exitCode = 1;
       case 'reorganize':
         final result = patcher.reorganizeModels();
@@ -225,6 +232,11 @@ ArgParser _buildArgParser() => ArgParser()
     help:
         'For patch and audit: exit non-zero when the audit finds any enum '
         'needing attention.',
+  )
+  ..addFlag(
+    'json',
+    negatable: false,
+    help: 'For audit: print the report as JSON instead of text.',
   )
   ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this usage.')
   ..addFlag('version', negatable: false, help: 'Print the version.');

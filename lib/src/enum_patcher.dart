@@ -203,6 +203,7 @@ class EnumPatcher {
     final stemsByKey = registry.stemsBySchemaKey;
 
     final generated = <String>[];
+    final generatedSet = <String>{};
     final unresolved = <String>[];
 
     // Pass 1 — synthesise files for enums the generator skipped.
@@ -218,6 +219,7 @@ class EnumPatcher {
       }
       _write(entry, overrides.overrideFor(entry.schemaKey));
       generated.add(stem);
+      generatedSet.add(stem);
     }
 
     // Pass 2 — re-emit existing files so overrides take effect.
@@ -237,7 +239,8 @@ class EnumPatcher {
         }
         continue;
       }
-      if (generated.contains(stem)) continue; // Already written with overrides.
+      // Already written with overrides.
+      if (generatedSet.contains(stem)) continue;
       if (!File(p.join(modelsDir.path, '$stem.dart')).existsSync()) continue;
 
       _write(registry.entries[stem]!, entry.value);

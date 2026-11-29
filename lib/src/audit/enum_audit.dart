@@ -80,6 +80,23 @@ class AuditReport {
 
   bool get isClean => findings.isEmpty;
 
+  /// The report as JSON-encodable data, for tooling that reads it instead of
+  /// the text block — CI annotations, dashboards.
+  Map<String, Object?> toJson() => {
+    'clean': isClean,
+    'schemaNamed': schemaNamed,
+    'findings': [
+      for (final finding in findings)
+        {
+          'issue': finding.issue.name,
+          'schemaKey': finding.entry.schemaKey,
+          'className': finding.entry.className,
+          'values': finding.values,
+          'detail': ?finding.detail,
+        },
+    ],
+  };
+
   List<AuditFinding> byIssue(AuditIssue issue) =>
       findings.where((finding) => finding.issue == issue).toList();
 }
@@ -145,10 +162,10 @@ class EnumAuditor {
       }
       if (entry.schemaNames.isNotEmpty) schemaNamed++;
 
-      final effective = <Object>[
-        ...entry.values,
-        ...override.extra.where((value) => !entry.values.contains(value)),
-      ];
+      // Sets, not list scans: a schema with thousands of values would
+      // otherwise make each membership test below a pass over all of them.
+      final declared = entry.values.toSet();
+      final effective = <Object>{...declared, ...override.extra};
 
       final unnamed = effective
           .where((value) => !named.containsKey(value))
