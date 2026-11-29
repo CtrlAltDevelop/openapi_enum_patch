@@ -104,6 +104,34 @@ void main() {
     expect(report.isClean, isTrue);
   });
 
+  test('toJson carries every finding as plain data', () {
+    final report = _auditor.audit(
+      registry: _registry([_accountStatus]),
+      overrides: const EnumOverrides.empty(),
+    );
+
+    expect(report.toJson(), {
+      'clean': false,
+      'schemaNamed': 0,
+      'findings': [
+        {
+          'issue': 'missingOverride',
+          'schemaKey': 'CRM.Enums.AccountStatus',
+          'className': 'CrmEnumsAccountStatus',
+          'values': [0, 1, 2],
+        },
+      ],
+    });
+  });
+
+  test('toJson of a clean report has no findings', () {
+    expect(const AuditReport([]).toJson(), {
+      'clean': true,
+      'schemaNamed': 0,
+      'findings': <Object>[],
+    });
+  });
+
   test('formats a clean report', () {
     final text = const AuditFormatter(
       overridesPath: 'enum_overrides.yaml',

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>openapi_enum_patch playground</title>
+  <style>
+    :root { color-scheme: light dark; --gap: 16px; font-family: system-ui, sans-serif; }
+    body { margin: 0 auto; max-width: 1200px; padding: var(--gap); }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    p.lead { margin: 0 0 var(--gap); opacity: .75; }
+    .grid { display: grid; gap: var(--gap); grid-template-columns: 1fr 1fr; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+    label { display: block; font-weight: 600; margin: 0 0 4px; }
+    textarea, pre { box-sizing: border-box; width: 100%; font: 12.5px/1.45 ui-monospace, monospace;
+      border: 1px solid #8884; border-radius: 8px; padding: 10px; background: #8881; }
+    textarea { height: 300px; resize: vertical; }
+    pre { margin: 0; overflow: auto; max-height: 380px; white-space: pre; }
+    .err { color: #d33; }
+  </style>
+</head>
+<body>
+  <h1>openapi_enum_patch</h1>
+  <p class="lead">Paste an OpenAPI schema (JSON or YAML) and an <code>enum_overrides.yaml</code>.
+    The audit and the generated enums below are the package's own code, running in your browser.</p>
+  <div class="grid">
+    <div><label for="schema">OpenAPI schema</label><textarea id="schema" spellcheck="false"></textarea></div>
+    <div><label for="overrides">enum_overrides.yaml</label><textarea id="overrides" spellcheck="false"></textarea></div>
+    <div><label>Audit</label><pre id="audit"></pre></div>
+    <div><label>Generated enums</label><pre id="enums"></pre></div>
+  </div>
+  <script defer src="main.dart.js"></script>
+</body>
+</html>
