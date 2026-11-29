@@ -1,0 +1,55 @@
+# Publishes the browser playground (example/web) to
+# https://ctrlaltdevelop.github.io/openapi_enum_patch/ when a pull request is
+# merged into main.
+# Repo Settings → Pages → Source must be "GitHub Actions".
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build the playground
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dart-lang/setup-dart@v1
+
+      - run: dart pub get
+
+      - name: Compile
+        run: |
+          mkdir -p site
+          cp example/web/index.html site/
+          dart compile js example/web/main.dart -O2 -o site/main.dart.js
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
