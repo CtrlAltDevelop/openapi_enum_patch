@@ -41,6 +41,9 @@ class ReorganizeResult {
 }
 
 /// One flat generated model and where it is going.
+/// A file path as a Dart URI: always `/`-separated, whatever the host OS uses.
+String _asUri(String path) => p.split(path).join('/');
+
 class _Move {
   _Move({required this.group, required this.rest, required this.isEnum});
 
@@ -181,9 +184,8 @@ class ModelReorganizer {
 
   void _applyMoves(Directory modelsDir, Map<String, _Move> moves) {
     for (final entry in moves.entries) {
-      Directory(
-        p.dirname(_destination(modelsDir, entry.value, _dartExtension)),
-      ).createSync(recursive: true);
+      Directory(p.dirname(_destination(modelsDir, entry.value, _dartExtension)))
+          .createSync(recursive: true);
 
       for (final extension in const [_dartExtension, _mapperExtension]) {
         final source = File(p.join(modelsDir.path, '${entry.key}$extension'));
@@ -273,7 +275,7 @@ class ModelReorganizer {
           _destination(modelsDir, move, extension),
           from: p.dirname(file.path),
         );
-        return "$keyword '$relative'";
+        return "$keyword '${_asUri(relative)}'";
       });
 
       if (updated != original) file.writeAsStringSync(updated);
@@ -309,7 +311,7 @@ class ModelReorganizer {
         var updated = original.replaceAllMapped(uriPattern, (match) {
           final move = moves[match.group(2)];
           if (move == null) return match.group(0)!;
-          return '${match.group(1)}${move.newRelative}'
+          return '${match.group(1)}${_asUri(move.newRelative)}'
               '${match.group(3) ?? ''}$_dartExtension';
         });
 
