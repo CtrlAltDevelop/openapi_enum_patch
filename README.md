@@ -3,7 +3,7 @@
 [![pub package](https://img.shields.io/pub/v/openapi_enum_patch.svg)](https://pub.dev/packages/openapi_enum_patch)
 [![pub points](https://img.shields.io/pub/points/openapi_enum_patch)](https://pub.dev/packages/openapi_enum_patch/score)
 [![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml)
-[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/blob/main/LICENSE)
+[![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/blob/main/LICENSE)
 [![playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdevelop.github.io/openapi_enum_patch/)
 [![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/openapi_enum_patch)](https://github.com/CtrlAltDevelop/openapi_enum_patch/commits)
@@ -552,4 +552,4 @@ blindly to another project's output would do harm. Keep those in your own repo.
 
 ## License
 
-AGPL-3.0-only
+BSD-3-Clause
