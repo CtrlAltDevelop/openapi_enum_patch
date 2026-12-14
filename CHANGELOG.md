@@ -9,6 +9,8 @@
 - **Baseline for `audit`**: `--write-baseline <file>` saves today's findings and
   `--baseline <file>` reports (and `--strict` fails on) only findings not in it,
   so a project can adopt the gate before it has named every enum.
+- **Per-enum `unknown:`** in `enum_overrides.yaml` sets the unknown member for
+  one enum, and enables it there without `--unknown-member`.
 
 ## 1.5.0
 

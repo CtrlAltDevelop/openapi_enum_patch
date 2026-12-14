@@ -270,7 +270,9 @@ dart run openapi_enum_patch patch --unknown-member unknown
 
 `--unknown-member` adds that member to every enum `patch` emits and sets
 `@MappableEnum(defaultValue: #unknown)`, so a value the schema does not know
-decodes to it instead of throwing. Audit and `audit --strict` read the schemas
+decodes to it instead of throwing. One enum can choose its own with
+`unknown: other` in its `enum_overrides.yaml` entry, which also turns the
+member on for that enum alone. Audit and `audit --strict` read the schemas
 in parallel.
 
 Pair it with a check that generation is reproducible — run the script and fail
