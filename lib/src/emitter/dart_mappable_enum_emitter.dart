@@ -25,9 +25,10 @@ class DartMappableEnumEmitter implements EnumEmitter {
   String emit(EnumEntry entry, EnumOverride override) {
     final resolved = ResolvedMembers.resolve(entry, override);
     final dartType = entry.isIntegerEnum ? 'int' : 'String';
-    final unknown = unknownMember == null
+    final requestedUnknown = override.unknown ?? unknownMember;
+    final unknown = requestedUnknown == null
         ? null
-        : DartNaming.safeMemberName(unknownMember!);
+        : DartNaming.safeMemberName(requestedUnknown);
 
     final buffer = StringBuffer()
       ..writeln('// coverage:ignore-file')
