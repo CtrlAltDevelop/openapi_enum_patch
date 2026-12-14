@@ -236,6 +236,25 @@ data (`clean`, `schemaNamed`, and a `findings` list of `issue`, `schemaKey`,
 dart run openapi_enum_patch audit --json
 ```
 
+`--format markdown` prints the same report as Markdown for PR comments and CI
+summaries (`--format json` is the same as `--json`). The audit also lists
+**duplicate enums** — different schemas declaring identical values — without
+failing `--strict`.
+
+### Dry run, check and unknown values
+
+```bash
+dart run openapi_enum_patch patch --dry-run   # print a diff, write nothing
+dart run openapi_enum_patch patch --check     # same, exit 1 if files would change
+dart run openapi_enum_patch normalize --check # works for prepare and normalize too
+dart run openapi_enum_patch patch --unknown-member unknown
+```
+
+`--unknown-member` adds that member to every enum `patch` emits and sets
+`@MappableEnum(defaultValue: #unknown)`, so a value the schema does not know
+decodes to it instead of throwing. Audit and `audit --strict` read the schemas
+in parallel.
+
 Pair it with a check that generation is reproducible — run the script and fail
 on a dirty tree:
 
