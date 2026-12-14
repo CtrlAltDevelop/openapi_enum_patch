@@ -1,5 +1,8 @@
 # openapi_enum_patch
 
+**▶ [Live playground](https://ctrlaltdevelop.github.io/openapi_enum_patch/)** — paste a schema and an `enum_overrides.yaml` and see
+what would be reported and generated, in your browser.
+
 [![pub package](https://img.shields.io/pub/v/openapi_enum_patch.svg)](https://pub.dev/packages/openapi_enum_patch)
 [![pub points](https://img.shields.io/pub/points/openapi_enum_patch)](https://pub.dev/packages/openapi_enum_patch/score)
 [![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml)
