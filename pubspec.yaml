@@ -4,7 +4,9 @@ description: >-
   produces, generate the enum files it skips, and audit the enums that still
   need names.
 version: 1.4.1
+homepage: https://ctrlaltdevelop.github.io/openapi_enum_patch/
 repository: https://github.com/CtrlAltDevelop/openapi_enum_patch
+documentation: https://pub.dev/documentation/openapi_enum_patch/latest/
 issue_tracker: https://github.com/CtrlAltDevelop/openapi_enum_patch/issues
 
 topics:
