@@ -58,6 +58,14 @@ class DartMappableEnumEmitter implements EnumEmitter {
           ? ';'
           : ',';
       if (i > 0) buffer.writeln();
+      final description = entry.schemaDescriptions[member.value];
+      if (description != null) {
+        for (final line in description.split('\n')) {
+          buffer.writeln(
+            line.trim().isEmpty ? '  ///' : '  /// ${line.trim()}',
+          );
+        }
+      }
       buffer
         ..writeln('  @MappableValue(${_literal(member.value)})')
         ..writeln('  ${member.name}$terminator');

@@ -109,6 +109,7 @@ class RegistryBuilder {
           values: declared,
           isIntegerEnum: _isIntegerEnum(schema, declared),
           schemaNames: _schemaNames(schema, declared),
+          schemaDescriptions: _schemaDescriptions(schema, declared),
         ),
       );
     }
@@ -145,6 +146,22 @@ class RegistryBuilder {
       if (resolved.isNotEmpty) return resolved;
     }
     return _msEnumNames(schema['x-ms-enum']);
+  }
+
+  /// `x-enum-descriptions` (or `x-enumDescriptions`) runs parallel to `enum`,
+  /// like the name lists; surplus on either side is ignored.
+  Map<Object, String> _schemaDescriptions(
+    Map<Object?, Object?> schema,
+    List<Object> values,
+  ) {
+    final raw = schema['x-enum-descriptions'] ?? schema['x-enumDescriptions'];
+    if (raw is! List) return const {};
+    final resolved = <Object, String>{};
+    for (var i = 0; i < values.length && i < raw.length; i++) {
+      final text = raw[i]?.toString().trim() ?? '';
+      if (text.isNotEmpty) resolved[values[i]] = text;
+    }
+    return resolved;
   }
 
   /// `x-ms-enum` pairs each name with its value explicitly, so declaration

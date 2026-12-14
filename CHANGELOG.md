@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- **`x-enum-descriptions`** (and `x-enumDescriptions`): per-value descriptions
+  are emitted as `///` doc comments above each generated enum member.
+
 ## 1.5.0
 
 - **`--dry-run`** for `prepare`, `normalize` and `patch`: writes nothing and

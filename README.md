@@ -350,6 +350,11 @@ project can rename just the members it disagrees with and leave the rest to the
 exporter. Nothing has to be turned on: an export without these extensions
 behaves exactly as before.
 
+### Descriptions as doc comments
+
+`x-enum-descriptions` (a list parallel to `enum`, also spelled
+`x-enumDescriptions`) is written above each generated member as `///` lines.
+
 ## The audit
 
 Every `patch` run ends with a coverage report:
