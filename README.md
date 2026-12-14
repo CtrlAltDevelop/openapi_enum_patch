@@ -248,6 +248,17 @@ overrides file) for GitHub code scanning:
 dart run openapi_enum_patch audit --format sarif > enum-audit.sarif
 ```
 
+### Adopting the gate gradually
+
+```bash
+dart run openapi_enum_patch audit --write-baseline audit_baseline.json
+dart run openapi_enum_patch audit --strict --baseline audit_baseline.json
+```
+
+The baseline lists today's findings; later runs report and fail only on
+findings that are not in it. Commit the file, and regenerate it as you fix
+enums. Applies to `audit`.
+
 ### Dry run, check and unknown values
 
 ```bash

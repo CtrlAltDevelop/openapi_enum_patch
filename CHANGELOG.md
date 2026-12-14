@@ -6,6 +6,9 @@
   are emitted as `///` doc comments above each generated enum member.
 - **`--format sarif`** for `audit` and `patch` prints the findings as a SARIF
   2.1.0 log for GitHub code scanning and other CI tools.
+- **Baseline for `audit`**: `--write-baseline <file>` saves today's findings and
+  `--baseline <file>` reports (and `--strict` fails on) only findings not in it,
+  so a project can adopt the gate before it has named every enum.
 
 ## 1.5.0
 

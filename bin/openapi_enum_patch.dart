@@ -94,10 +94,24 @@ Future<void> main(List<String> arguments) async {
       case 'normalize':
         needsChanges = _runNormalize(patcher, dryRun);
       case 'audit':
-        final report = patcher.patchDryRunReport(
+        var report = patcher.patchDryRunReport(
           _loadOverrides(p.join(root, args.option('overrides')!)),
           registry: await patcher.buildRegistryParallel(),
         );
+        final writePath = args.option('write-baseline');
+        if (writePath != null) {
+          File(
+            p.join(root, writePath),
+          ).writeAsStringSync(AuditBaseline.fromReport(report).toJsonString());
+          stdout.writeln('  Wrote baseline to $writePath');
+          return;
+        }
+        final baselinePath = args.option('baseline');
+        if (baselinePath != null) {
+          report = AuditBaseline.parse(
+            File(p.join(root, baselinePath)).readAsStringSync(),
+          ).newFindingsOf(report);
+        }
         _printAudit(report, args.option('overrides')!, format);
         if (args.flag('strict') && !report.isClean) exitCode = 1;
       case 'reorganize':
@@ -126,6 +140,9 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln(
       'Error: could not read ${args.option('prep')} — ${e.message}',
     );
+    exitCode = 1;
+  } on FormatException catch (e) {
+    stderr.writeln('Error: ${e.message}');
     exitCode = 1;
   } on SchemaFormatException catch (e) {
     stderr.writeln('Error: $e');
@@ -329,6 +346,18 @@ ArgParser _buildArgParser() => ArgParser()
     help:
         'For prepare, normalize and patch: like --dry-run, and exit non-zero '
         'when anything would change. For CI.',
+  )
+  ..addOption(
+    'write-baseline',
+    help: 'For audit: save the current findings to this file and exit.',
+    valueHelp: 'path',
+  )
+  ..addOption(
+    'baseline',
+    help:
+        'For audit: ignore the findings saved in this file, so only new ones '
+        'are reported and fail --strict.',
+    valueHelp: 'path',
   )
   ..addOption(
     'unknown-member',
