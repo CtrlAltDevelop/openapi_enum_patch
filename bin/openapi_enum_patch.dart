@@ -45,6 +45,15 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final format = args.flag('json') ? 'json' : args.option('format')!;
+  final check = args.flag('check');
+  final dryRun = check || args.flag('dry-run');
+  if (dryRun && command == 'reorganize') {
+    stderr.writeln('--dry-run and --check do not support "reorganize".');
+    exitCode = 64;
+    return;
+  }
+
   final root = args.option('root')!;
   final configPath = p.join(root, args.option('config')!);
 
@@ -61,31 +70,35 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
-  final patcher = EnumPatcher(root: root, config: config);
+  final patcher = EnumPatcher(
+    root: root,
+    config: config,
+    emitter: DartMappableEnumEmitter(
+      useFlutterCompute: config.useFlutterCompute,
+      unknownMember: args.option('unknown-member'),
+    ),
+  );
+  var needsChanges = false;
 
   // Each command loads only the config it reads, so a typo in the overrides
   // cannot fail a `normalize` run that never looks at them.
   try {
     switch (command) {
       case 'prepare':
-        _runPrepare(
+        needsChanges = _runPrepare(
           patcher,
           _loadPreps(p.join(root, args.option('prep')!)),
           args.option('prep')!,
+          dryRun,
         );
       case 'normalize':
-        _runNormalize(patcher);
+        needsChanges = _runNormalize(patcher, dryRun);
       case 'audit':
         final report = patcher.patchDryRunReport(
           _loadOverrides(p.join(root, args.option('overrides')!)),
+          registry: await patcher.buildRegistryParallel(),
         );
-        if (args.flag('json')) {
-          stdout.writeln(
-            const JsonEncoder.withIndent('  ').convert(report.toJson()),
-          );
-        } else {
-          _printAudit(report, args.option('overrides')!);
-        }
+        _printAudit(report, args.option('overrides')!, format);
         if (args.flag('strict') && !report.isClean) exitCode = 1;
       case 'reorganize':
         final result = patcher.reorganizeModels();
@@ -93,10 +106,16 @@ Future<void> main(List<String> arguments) async {
       case 'patch':
         final result = patcher.patch(
           _loadOverrides(p.join(root, args.option('overrides')!)),
+          dryRun: dryRun,
+          registry: await patcher.buildRegistryParallel(),
         );
-        _printPatch(result);
-        _printAudit(result.report, args.option('overrides')!);
+        _printPatch(result, args.option('overrides')!, format);
+        needsChanges = result.hasChanges;
         if (args.flag('strict') && !result.report.isClean) exitCode = 1;
+    }
+    if (check && needsChanges) {
+      stderr.writeln('Check failed: $command would change files.');
+      exitCode = 1;
     }
   } on EnumOverrideFormatException catch (e) {
     stderr.writeln(
@@ -123,22 +142,29 @@ SchemaPreps _loadPreps(String path) {
   return SchemaPreps.parse(file.readAsStringSync());
 }
 
-void _runPrepare(EnumPatcher patcher, SchemaPreps preps, String prepPath) {
+/// Returns whether any schema changed (or, in a dry run, would change).
+bool _runPrepare(
+  EnumPatcher patcher,
+  SchemaPreps preps,
+  String prepPath,
+  bool dryRun,
+) {
   if (preps.isEmpty) {
     stdout.writeln('  No passes configured in $prepPath; nothing to prepare.');
-    return;
+    return false;
   }
 
-  final results = patcher.prepareSchemas(preps);
+  final results = patcher.prepareSchemas(preps, dryRun: dryRun);
   if (results.isEmpty) {
     stdout.writeln('  No configured scheme matched a schema; nothing to do.');
-    return;
+    return false;
   }
+  final verb = dryRun ? 'would ' : '';
   for (final entry in results.entries) {
     final result = entry.value;
     stdout.writeln(
       '  ${entry.key}: '
-      '${result.changed ? result.describe() : 'already prepared'}',
+      '${result.changed ? '$verb${result.describe()}' : 'already prepared'}',
     );
     if (result.unnamedSchemas.isNotEmpty) {
       stderr.writeln(
@@ -150,6 +176,7 @@ void _runPrepare(EnumPatcher patcher, SchemaPreps preps, String prepPath) {
       );
     }
   }
+  return results.values.any((result) => result.changed);
 }
 
 EnumOverrides _loadOverrides(String path) {
@@ -158,23 +185,48 @@ EnumOverrides _loadOverrides(String path) {
   return EnumOverrides.parse(file.readAsStringSync());
 }
 
-void _runNormalize(EnumPatcher patcher) {
-  final results = patcher.normalizeSchemas();
+/// Returns whether any schema changed (or, in a dry run, would change).
+bool _runNormalize(EnumPatcher patcher, bool dryRun) {
+  final results = patcher.normalizeSchemas(dryRun: dryRun);
   if (results.isEmpty) {
     stdout.writeln('  Schemas already normalized.');
-    return;
+    return false;
   }
   for (final result in results) {
-    stdout.writeln('  Normalized ${result.describe()}');
+    stdout.writeln(
+      '  ${dryRun ? 'Would normalize' : 'Normalized'} ${result.describe()}',
+    );
   }
+  return true;
 }
 
-void _printPatch(PatchResult result) {
-  for (final stem in result.generated) {
-    stdout.writeln('  Generated (missing): $stem.dart');
+void _printPatch(PatchResult result, String overridesPath, String format) {
+  if (format == 'json') {
+    stdout.writeln(const JsonEncoder.withIndent('  ').convert(result.toJson()));
+    return;
   }
-  for (final entry in result.overridden.entries) {
-    stdout.writeln('  Overridden (${entry.value}): ${entry.key}.dart');
+  final markdown = format == 'markdown';
+  final verb = result.dryRun ? 'Would generate' : 'Generated';
+  final overrideVerb = result.dryRun ? 'Would override' : 'Overridden';
+  if (markdown) {
+    stdout
+      ..writeln('## Enum patch${result.dryRun ? ' (dry run)' : ''}')
+      ..writeln();
+    for (final stem in result.generated) {
+      stdout.writeln('- $verb `$stem.dart`');
+    }
+    for (final entry in result.overridden.entries) {
+      stdout.writeln('- $overrideVerb `${entry.key}.dart` (${entry.value})');
+    }
+    if (result.didNothing) stdout.writeln('Nothing to do.');
+    stdout.writeln();
+  } else {
+    for (final stem in result.generated) {
+      stdout.writeln('  $verb (missing): $stem.dart');
+    }
+    for (final entry in result.overridden.entries) {
+      stdout.writeln('  $overrideVerb (${entry.value}): ${entry.key}.dart');
+    }
   }
   for (final key in result.unknownOverrideKeys) {
     stderr.writeln('  WARNING: override key "$key" is not in any schema');
@@ -190,11 +242,28 @@ void _printPatch(PatchResult result) {
       '  WARNING: import "$stem" is missing and is not an enum in any schema',
     );
   }
-  if (result.didNothing) stdout.writeln('  Nothing to do.');
+  if (result.dryRun) {
+    for (final change in result.changes) {
+      stdout.write(markdown ? '```diff\n${change.diff()}```\n' : change.diff());
+    }
+  }
+  if (!markdown && result.didNothing) stdout.writeln('  Nothing to do.');
+  _printAudit(result.report, overridesPath, format);
 }
 
-void _printAudit(AuditReport report, String overridesPath) {
-  stdout.write(AuditFormatter(overridesPath: overridesPath).format(report));
+void _printAudit(AuditReport report, String overridesPath, String format) {
+  switch (format) {
+    case 'json':
+      stdout.writeln(
+        const JsonEncoder.withIndent('  ').convert(report.toJson()),
+      );
+    case 'markdown':
+      stdout.write(
+        MarkdownAuditFormatter(overridesPath: overridesPath).format(report),
+      );
+    default:
+      stdout.write(AuditFormatter(overridesPath: overridesPath).format(report));
+  }
 }
 
 ArgParser _buildArgParser() => ArgParser()
@@ -233,10 +302,34 @@ ArgParser _buildArgParser() => ArgParser()
         'For patch and audit: exit non-zero when the audit finds any enum '
         'needing attention.',
   )
+  ..addFlag('json', negatable: false, help: 'Same as --format json.')
+  ..addOption(
+    'format',
+    abbr: 'f',
+    allowed: ['text', 'json', 'markdown'],
+    defaultsTo: 'text',
+    help: 'For patch and audit: how to print the report.',
+  )
   ..addFlag(
-    'json',
+    'dry-run',
     negatable: false,
-    help: 'For audit: print the report as JSON instead of text.',
+    help:
+        'For prepare, normalize and patch: write nothing; report what would '
+        'change (patch also prints a diff of each enum file).',
+  )
+  ..addFlag(
+    'check',
+    negatable: false,
+    help:
+        'For prepare, normalize and patch: like --dry-run, and exit non-zero '
+        'when anything would change. For CI.',
+  )
+  ..addOption(
+    'unknown-member',
+    help:
+        'For patch: add a member of this name to each generated enum and '
+        'decode unrecognised values to it (@MappableEnum defaultValue).',
+    valueHelp: 'name',
   )
   ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this usage.')
   ..addFlag('version', negatable: false, help: 'Print the version.');

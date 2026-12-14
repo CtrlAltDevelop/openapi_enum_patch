@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
 import 'audit/enum_audit.dart';
 import 'config/schema_prep_config.dart';
 import 'config/swagger_parser_config.dart';
+import 'diff/line_diff.dart';
 import 'emitter/dart_mappable_enum_emitter.dart';
 import 'emitter/enum_emitter.dart';
 import 'models/enum_entry.dart';
@@ -16,6 +18,27 @@ import 'registry_builder.dart';
 import 'reorganizer/model_reorganizer.dart';
 import 'schema/schema_codec.dart';
 
+/// One enum file a patch run wrote, or — in a dry run — would write.
+class FileChange {
+  const FileChange({
+    required this.path,
+    required this.before,
+    required this.after,
+  });
+
+  /// Path of the file, relative to the project root.
+  final String path;
+
+  /// The current content, or `null` when the file does not exist yet.
+  final String? before;
+  final String after;
+
+  bool get isNew => before == null;
+
+  /// A unified-style diff of the change.
+  String diff() => unifiedDiff(path: path, before: before, after: after);
+}
+
 /// What a patch run did.
 class PatchResult {
   const PatchResult({
@@ -25,7 +48,35 @@ class PatchResult {
     required this.unknownOverrideKeys,
     this.shadowedOverrideKeys = const {},
     required this.unresolvedImports,
+    this.changes = const [],
+    this.dryRun = false,
   });
+
+  /// The files whose content differs from what was on disk. In a dry run these
+  /// are the files that were *not* written.
+  final List<FileChange> changes;
+
+  /// Whether nothing was written because the run was a dry run.
+  final bool dryRun;
+
+  /// Whether the run changed (or, in a dry run, would change) any file.
+  bool get hasChanges => changes.isNotEmpty;
+
+  /// The result as JSON-encodable data, audit included.
+  Map<String, Object?> toJson() => {
+    'dryRun': dryRun,
+    'hasChanges': hasChanges,
+    'generated': generated,
+    'overridden': overridden,
+    'changes': [
+      for (final c in changes)
+        {'path': c.path, 'action': c.isNew ? 'create' : 'update'},
+    ],
+    'unknownOverrideKeys': unknownOverrideKeys,
+    'shadowedOverrideKeys': shadowedOverrideKeys,
+    'unresolvedImports': unresolvedImports,
+    'audit': report.toJson(),
+  };
 
   /// Stems written because a client imported them but no file existed.
   final List<String> generated;
@@ -87,6 +138,7 @@ class EnumPatcher {
   Map<String, PreparationResult> prepareSchemas(
     SchemaPreps preps, {
     SchemaPreparer preparer = const SchemaPreparer(),
+    bool dryRun = false,
   }) {
     final results = <String, PreparationResult>{};
     for (final scheme in config.schemes) {
@@ -101,7 +153,7 @@ class EnumPatcher {
         prep,
         namespacePrefix: _prefixFor(scheme),
       );
-      if (result.changed) schema.write();
+      if (result.changed && !dryRun) schema.write();
       results[scheme.name] = result;
     }
     return results;
@@ -111,6 +163,7 @@ class EnumPatcher {
   /// namespace-prefix fixes. Run this *before* `swagger_parser`.
   List<NormalizationResult> normalizeSchemas({
     SchemaNormalizer normalizer = const SchemaNormalizer(),
+    bool dryRun = false,
   }) {
     final results = <NormalizationResult>[];
     for (final scheme in config.schemes) {
@@ -123,7 +176,7 @@ class EnumPatcher {
       );
       if (result.changed) {
         // Rewritten in the format it was read in, so a YAML schema stays YAML.
-        schema.write();
+        if (!dryRun) schema.write();
         results.add(result);
       }
     }
@@ -139,6 +192,17 @@ class EnumPatcher {
 
   /// Reads every configured schema and indexes the enums in them.
   EnumRegistry buildRegistry() => _registryBuilder.build(_documents());
+
+  /// Like [buildRegistry], but reads and decodes each schema in its own
+  /// isolate, so a project with several large exports parses them in parallel.
+  /// Pass the result to [patch] or [patchDryRunReport] as `registry`.
+  Future<EnumRegistry> buildRegistryParallel() async {
+    final decoded = await Future.wait([
+      for (final scheme in config.schemes)
+        _decodeInIsolate(p.join(root, scheme.schemaPath), scheme.schemaPath),
+    ]);
+    return _registryBuilder.build([for (final d in decoded) ?d]);
+  }
 
   /// Groups the flat generated models into per-namespace folders and strips
   /// the redundant prefix from their type names.
@@ -191,15 +255,27 @@ class EnumPatcher {
   }
 
   /// Audits override coverage without writing anything.
-  AuditReport patchDryRunReport(EnumOverrides overrides) => _auditor.audit(
-    registry: buildRegistry(),
+  AuditReport patchDryRunReport(
+    EnumOverrides overrides, {
+    EnumRegistry? registry,
+  }) => _auditor.audit(
+    registry: registry ?? buildRegistry(),
     overrides: overrides,
     generatedStems: _scanner.generatedStems(modelsDir),
   );
 
   /// Runs the post-generation passes. Run this *after* `swagger_parser`.
-  PatchResult patch(EnumOverrides overrides) {
-    final registry = buildRegistry();
+  ///
+  /// With [dryRun] nothing is written; [PatchResult.changes] lists what would
+  /// be. A prebuilt [registry] (see [buildRegistryParallel]) skips re-reading
+  /// the schemas.
+  PatchResult patch(
+    EnumOverrides overrides, {
+    bool dryRun = false,
+    EnumRegistry? registry,
+  }) {
+    registry ??= buildRegistry();
+    final changes = <FileChange>[];
     final stemsByKey = registry.stemsBySchemaKey;
 
     final generated = <String>[];
@@ -217,7 +293,7 @@ class EnumPatcher {
         unresolved.add(stem);
         continue;
       }
-      _write(entry, overrides.overrideFor(entry.schemaKey));
+      _write(entry, overrides.overrideFor(entry.schemaKey), dryRun, changes);
       generated.add(stem);
       generatedSet.add(stem);
     }
@@ -243,7 +319,7 @@ class EnumPatcher {
       if (generatedSet.contains(stem)) continue;
       if (!File(p.join(modelsDir.path, '$stem.dart')).existsSync()) continue;
 
-      _write(registry.entries[stem]!, entry.value);
+      _write(registry.entries[stem]!, entry.value, dryRun, changes);
       overridden[stem] = entry.value.describe();
     }
 
@@ -253,18 +329,42 @@ class EnumPatcher {
       unknownOverrideKeys: unknownKeys..sort(),
       shadowedOverrideKeys: shadowedKeys,
       unresolvedImports: unresolved..sort(),
+      changes: changes,
+      dryRun: dryRun,
       report: _auditor.audit(
         registry: registry,
         overrides: overrides,
-        generatedStems: _scanner.generatedStems(modelsDir),
+        // A dry run wrote nothing, so the files it would generate count too.
+        generatedStems: {
+          ..._scanner.generatedStems(modelsDir),
+          ...generatedSet,
+        },
       ),
     );
   }
 
-  void _write(EnumEntry entry, EnumOverride override) {
-    final file = File(p.join(modelsDir.path, '${entry.fileStem}.dart'))
-      ..createSync(recursive: true);
-    file.writeAsStringSync(_emitter.emit(entry, override));
+  void _write(
+    EnumEntry entry,
+    EnumOverride override,
+    bool dryRun,
+    List<FileChange> changes,
+  ) {
+    final file = File(p.join(modelsDir.path, '${entry.fileStem}.dart'));
+    final before = file.existsSync() ? file.readAsStringSync() : null;
+    final after = _emitter.emit(entry, override);
+    if (before != after) {
+      changes.add(
+        FileChange(
+          path: p.relative(file.path, from: root),
+          before: before,
+          after: after,
+        ),
+      );
+    }
+    if (dryRun) return;
+    file
+      ..createSync(recursive: true)
+      ..writeAsStringSync(after);
   }
 }
 
@@ -285,3 +385,19 @@ class _SchemaFile {
   void write() =>
       file.writeAsStringSync(const SchemaCodec().encode(document, format));
 }
+
+/// Reads and decodes one schema off the calling isolate; `null` when the file
+/// is not there. Top-level so the isolate closure captures only two strings.
+Future<Map<String, Object?>?> _decodeInIsolate(
+  String path,
+  String schemaPath,
+) => Isolate.run(() {
+  final file = File(path);
+  if (!file.existsSync()) return null;
+  final content = file.readAsStringSync();
+  return const SchemaCodec().decode(
+    content,
+    source: schemaPath,
+    format: SchemaFormat.resolve(path: schemaPath, content: content),
+  );
+});
