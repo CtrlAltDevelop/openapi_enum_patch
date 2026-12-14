@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import '../emitter/enum_emitter.dart';
 import '../models/enum_entry.dart';
 import '../models/enum_override.dart';
+import 'duplicate_enums.dart';
 
 /// The kind of problem an [AuditFinding] reports.
 enum AuditIssue {
@@ -70,13 +71,21 @@ class AuditFinding {
 /// The full result of an audit run.
 @immutable
 class AuditReport {
-  const AuditReport(this.findings, {this.schemaNamed = 0});
+  const AuditReport(
+    this.findings, {
+    this.schemaNamed = 0,
+    this.duplicateEnums = const [],
+  });
 
   final List<AuditFinding> findings;
 
   /// How many audited integer enums took member names from the export's own
   /// vendor extension, so they needed no override entry.
   final int schemaNamed;
+
+  /// Groups of enums declaring identical values. Informational: they never
+  /// make the report unclean, so `--strict` behaves as it always did.
+  final List<List<EnumEntry>> duplicateEnums;
 
   bool get isClean => findings.isEmpty;
 
@@ -85,6 +94,11 @@ class AuditReport {
   Map<String, Object?> toJson() => {
     'clean': isClean,
     'schemaNamed': schemaNamed,
+    if (duplicateEnums.isNotEmpty)
+      'duplicateEnums': [
+        for (final group in duplicateEnums)
+          [for (final e in group) e.schemaKey],
+      ],
     'findings': [
       for (final finding in findings)
         {
@@ -117,12 +131,14 @@ class EnumAuditor {
     Set<String>? generatedStems,
   }) {
     final findings = <AuditFinding>[];
+    final audited = <EnumEntry>[];
     var schemaNamed = 0;
 
     for (final entry in registry.sortedBySchemaKey) {
       if (generatedStems != null && !generatedStems.contains(entry.fileStem)) {
         continue;
       }
+      audited.add(entry);
 
       final override = overrides
           .overrideFor(entry.schemaKey)
@@ -196,6 +212,10 @@ class EnumAuditor {
       }
     }
 
-    return AuditReport(findings, schemaNamed: schemaNamed);
+    return AuditReport(
+      findings,
+      schemaNamed: schemaNamed,
+      duplicateEnums: findDuplicateEnums(audited),
+    );
   }
 }

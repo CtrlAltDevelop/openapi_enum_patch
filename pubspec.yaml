@@ -3,8 +3,10 @@ description: >-
   Prepare an OpenAPI export for codegen, name the integer enums swagger_parser
   produces, generate the enum files it skips, and audit the enums that still
   need names.
-version: 1.4.1
+version: 1.5.0
+homepage: https://ctrlaltdevelop.github.io/openapi_enum_patch/
 repository: https://github.com/CtrlAltDevelop/openapi_enum_patch
+documentation: https://pub.dev/documentation/openapi_enum_patch/latest/
 issue_tracker: https://github.com/CtrlAltDevelop/openapi_enum_patch/issues
 
 topics:
@@ -14,7 +16,7 @@ topics:
   - enums
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.12.0
 
 dependencies:
   args: ">=2.7.0 <3.0.0"

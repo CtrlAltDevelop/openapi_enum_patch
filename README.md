@@ -1,5 +1,8 @@
 # openapi_enum_patch
 
+**▶ [Live playground](https://ctrlaltdevelop.github.io/openapi_enum_patch/)** — paste a schema and an `enum_overrides.yaml` and see
+what would be reported and generated, in your browser.
+
 [![pub package](https://img.shields.io/pub/v/openapi_enum_patch.svg)](https://pub.dev/packages/openapi_enum_patch)
 [![pub points](https://img.shields.io/pub/points/openapi_enum_patch)](https://pub.dev/packages/openapi_enum_patch/score)
 [![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml)
@@ -233,6 +236,45 @@ data (`clean`, `schemaNamed`, and a `findings` list of `issue`, `schemaKey`,
 dart run openapi_enum_patch audit --json
 ```
 
+`--format markdown` prints the same report as Markdown for PR comments and CI
+summaries (`--format json` is the same as `--json`). The audit also lists
+**duplicate enums** — different schemas declaring identical values — without
+failing `--strict`.
+
+`--format sarif` prints a SARIF 2.1.0 log (one result per finding, located at the
+overrides file) for GitHub code scanning:
+
+```bash
+dart run openapi_enum_patch audit --format sarif > enum-audit.sarif
+```
+
+### Adopting the gate gradually
+
+```bash
+dart run openapi_enum_patch audit --write-baseline audit_baseline.json
+dart run openapi_enum_patch audit --strict --baseline audit_baseline.json
+```
+
+The baseline lists today's findings; later runs report and fail only on
+findings that are not in it. Commit the file, and regenerate it as you fix
+enums. Applies to `audit`.
+
+### Dry run, check and unknown values
+
+```bash
+dart run openapi_enum_patch patch --dry-run   # print a diff, write nothing
+dart run openapi_enum_patch patch --check     # same, exit 1 if files would change
+dart run openapi_enum_patch normalize --check # works for prepare and normalize too
+dart run openapi_enum_patch patch --unknown-member unknown
+```
+
+`--unknown-member` adds that member to every enum `patch` emits and sets
+`@MappableEnum(defaultValue: #unknown)`, so a value the schema does not know
+decodes to it instead of throwing. One enum can choose its own with
+`unknown: other` in its `enum_overrides.yaml` entry, which also turns the
+member on for that enum alone. Audit and `audit --strict` read the schemas
+in parallel.
+
 Pair it with a check that generation is reproducible — run the script and fail
 on a dirty tree:
 
@@ -327,6 +369,11 @@ An `enum_overrides.yaml` entry outranks the export value by value, which means a
 project can rename just the members it disagrees with and leave the rest to the
 exporter. Nothing has to be turned on: an export without these extensions
 behaves exactly as before.
+
+### Descriptions as doc comments
+
+`x-enum-descriptions` (a list parallel to `enum`, also spelled
+`x-enumDescriptions`) is written above each generated member as `///` lines.
 
 ## The audit
 

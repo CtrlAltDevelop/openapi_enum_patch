@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.5.0
+
+- **`--dry-run`** for `prepare`, `normalize` and `patch`: writes nothing and
+  reports what would change; `patch` also prints a diff of each enum file.
+- **`--check`** is `--dry-run` plus a non-zero exit when anything would change,
+  for CI.
+- **`--format text|json|markdown`** (`-f`) for `patch` and `audit`. `--json`
+  still works and means `--format json`. `patch` JSON carries the changed files
+  and the audit.
+- **Duplicate enum detection**: the audit lists enums that declare identical
+  values under different names. Informational; it does not affect `--strict`.
+  JSON gains a `duplicateEnums` key only when there are any.
+- **`--unknown-member <name>`** adds an `unknown` member to each emitted enum
+  and sets `@MappableEnum(defaultValue: #unknown)`, so unrecognised values
+  decode instead of throwing. Off by default.
+- **Parallel schema loading**: `audit` and `patch` read and decode each schema
+  in its own isolate (`EnumPatcher.buildRegistryParallel`).
+- **`x-enum-descriptions`** (and `x-enumDescriptions`): per-value descriptions
+  are emitted as `///` doc comments above each generated enum member.
+- **`--format sarif`** for `audit` and `patch` prints the findings as a SARIF
+  2.1.0 log for GitHub code scanning and other CI tools.
+- **Baseline for `audit`**: `--write-baseline <file>` saves today's findings and
+  `--baseline <file>` reports (and `--strict` fails on) only findings not in it,
+  so a project can adopt the gate before it has named every enum.
+- **Per-enum `unknown:`** in `enum_overrides.yaml` sets the unknown member for
+  one enum, and enables it there without `--unknown-member`.
+
 ## 1.4.1
 
 - Licensed under BSD-3-Clause. Requires a newer Dart SDK; dependencies upgraded. No change to the public API.

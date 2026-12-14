@@ -4,13 +4,21 @@ import 'package:yaml/yaml.dart';
 /// A single entry from `enum_overrides.yaml`.
 @immutable
 class EnumOverride {
-  const EnumOverride({this.names = const {}, this.extra = const []});
+  const EnumOverride({
+    this.names = const {},
+    this.extra = const [],
+    this.unknown,
+  });
 
   /// Maps a schema value to the Dart member name it should generate as.
   final Map<Object, String> names;
 
   /// Values the API returns but the schema does not yet declare.
   final List<Object> extra;
+
+  /// Member that unrecognised values decode to for this enum, overriding the
+  /// CLI's `--unknown-member`.
+  final String? unknown;
 
   /// Re-keys this override to the value types [declared] uses.
   ///
@@ -24,10 +32,11 @@ class EnumOverride {
     return EnumOverride(
       names: {for (final e in names.entries) align(e.key): e.value},
       extra: [for (final value in extra) align(value)],
+      unknown: unknown,
     );
   }
 
-  bool get isEmpty => names.isEmpty && extra.isEmpty;
+  bool get isEmpty => names.isEmpty && extra.isEmpty && unknown == null;
   bool get isNotEmpty => !isEmpty;
 
   /// A short human label of what this override contributes, for run output.
@@ -35,6 +44,7 @@ class EnumOverride {
     final parts = <String>[
       if (names.isNotEmpty) 'names',
       if (extra.isNotEmpty) '+${extra.length} values',
+      if (unknown != null) 'unknown member',
     ];
     return parts.join(', ');
   }
@@ -109,6 +119,7 @@ class EnumOverrides {
       result[key] = EnumOverride(
         names: _parseNames(key, value['names']),
         extra: _parseExtra(key, value['extra']),
+        unknown: value['unknown']?.toString(),
       );
     }
     return EnumOverrides(result);

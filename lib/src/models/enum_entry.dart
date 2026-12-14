@@ -11,6 +11,7 @@ class EnumEntry {
     required this.values,
     required this.isIntegerEnum,
     this.schemaNames = const {},
+    this.schemaDescriptions = const {},
   });
 
   /// The `components.schemas` key, e.g. `CRM.Enums.AccountStatus`.
@@ -37,6 +38,10 @@ class EnumEntry {
   /// `x-ms-enum`. An `enum_overrides.yaml` entry outranks them, so a project
   /// can still rename what the export got wrong.
   final Map<Object, String> schemaNames;
+
+  /// Per-value descriptions the export declares (`x-enum-descriptions`), as
+  /// `value -> text`. Emitted as doc comments on the generated members.
+  final Map<Object, String> schemaDescriptions;
 
   /// Whether the export names every value this enum declares, so no override
   /// is needed for it at all.
