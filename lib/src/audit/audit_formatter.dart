@@ -30,6 +30,18 @@ class AuditFormatter {
       }
     }
 
+    if (report.duplicateEnums.isNotEmpty) {
+      buffer.writeln(
+        '${indent}DUPLICATE ENUMS (${report.duplicateEnums.length}): '
+        'identical values under different names',
+      );
+      for (final group in report.duplicateEnums) {
+        buffer.writeln(
+          '$indent  - ${group.map((e) => e.schemaKey).join(', ')}',
+        );
+      }
+    }
+
     if (report.schemaNamed > 0) {
       buffer.writeln(
         '$indent${report.schemaNamed} enum(s) took their member names from the '
