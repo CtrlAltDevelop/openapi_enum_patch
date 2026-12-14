@@ -4,6 +4,8 @@
 
 - **`x-enum-descriptions`** (and `x-enumDescriptions`): per-value descriptions
   are emitted as `///` doc comments above each generated enum member.
+- **`--format sarif`** for `audit` and `patch` prints the findings as a SARIF
+  2.1.0 log for GitHub code scanning and other CI tools.
 
 ## 1.5.0
 

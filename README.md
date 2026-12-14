@@ -241,6 +241,13 @@ summaries (`--format json` is the same as `--json`). The audit also lists
 **duplicate enums** — different schemas declaring identical values — without
 failing `--strict`.
 
+`--format sarif` prints a SARIF 2.1.0 log (one result per finding, located at the
+overrides file) for GitHub code scanning:
+
+```bash
+dart run openapi_enum_patch audit --format sarif > enum-audit.sarif
+```
+
 ### Dry run, check and unknown values
 
 ```bash

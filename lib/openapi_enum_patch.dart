@@ -17,6 +17,7 @@ export 'src/audit/audit_formatter.dart';
 export 'src/audit/duplicate_enums.dart';
 export 'src/audit/enum_audit.dart';
 export 'src/audit/markdown_audit_formatter.dart';
+export 'src/audit/sarif_formatter.dart';
 export 'src/config/schema_prep_config.dart';
 export 'src/config/swagger_parser_config.dart';
 export 'src/diff/line_diff.dart';

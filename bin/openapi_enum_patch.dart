@@ -205,6 +205,10 @@ void _printPatch(PatchResult result, String overridesPath, String format) {
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(result.toJson()));
     return;
   }
+  if (format == 'sarif') {
+    _printAudit(result.report, overridesPath, format);
+    return;
+  }
   final markdown = format == 'markdown';
   final verb = result.dryRun ? 'Would generate' : 'Generated';
   final overrideVerb = result.dryRun ? 'Would override' : 'Overridden';
@@ -257,6 +261,8 @@ void _printAudit(AuditReport report, String overridesPath, String format) {
       stdout.writeln(
         const JsonEncoder.withIndent('  ').convert(report.toJson()),
       );
+    case 'sarif':
+      stdout.write(SarifFormatter(overridesPath: overridesPath).format(report));
     case 'markdown':
       stdout.write(
         MarkdownAuditFormatter(overridesPath: overridesPath).format(report),
@@ -306,7 +312,7 @@ ArgParser _buildArgParser() => ArgParser()
   ..addOption(
     'format',
     abbr: 'f',
-    allowed: ['text', 'json', 'markdown'],
+    allowed: ['text', 'json', 'markdown', 'sarif'],
     defaultsTo: 'text',
     help: 'For patch and audit: how to print the report.',
   )
