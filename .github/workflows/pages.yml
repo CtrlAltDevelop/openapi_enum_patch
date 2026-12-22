@@ -36,7 +36,7 @@ jobs:
           cp example/web/index.html site/
           dart compile js example/web/main.dart -O2 -o site/main.dart.js
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
