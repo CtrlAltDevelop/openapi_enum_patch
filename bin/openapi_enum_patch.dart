@@ -216,10 +216,11 @@ bool _runReorganize(EnumPatcher patcher, bool dryRun) {
 Future<AuditReport> _auditReport(
   EnumPatcher patcher,
   EnumOverrides overrides,
-) async => patcher.patchDryRunReport(
-  overrides,
-  registry: await patcher.buildRegistryParallel(),
-);
+) async =>
+    patcher.patchDryRunReport(
+      overrides,
+      registry: await patcher.buildRegistryParallel(),
+    );
 
 /// Writes a new overrides file, or prints the entries an existing one lacks:
 /// an existing file is hand-written, so it is never edited.
@@ -293,8 +294,7 @@ Future<void> _runPipeline(
   _runPrepare(patcher, _loadPreps(p.join(root, prep)), prep, false);
   _runNormalize(patcher, false);
 
-  final generator =
-      args.option('generator')?.split(' ') ??
+  final generator = args.option('generator')?.split(' ') ??
       ['dart', 'run', 'swagger_parser', '-f', args.option('config')!];
   if (!await _exec(generator, root)) return;
 
@@ -499,8 +499,7 @@ ArgParser _buildArgParser() => ArgParser()
   ..addFlag(
     'strict',
     negatable: false,
-    help:
-        'For patch and audit: exit non-zero when the audit finds any enum '
+    help: 'For patch and audit: exit non-zero when the audit finds any enum '
         'needing attention.',
   )
   ..addFlag('json', negatable: false, help: 'Same as --format json.')
@@ -514,8 +513,7 @@ ArgParser _buildArgParser() => ArgParser()
   ..addFlag(
     'dry-run',
     negatable: false,
-    help:
-        'For prepare, normalize, patch, reorganize, init and prune: write '
+    help: 'For prepare, normalize, patch, reorganize, init and prune: write '
         'nothing; report what would change.',
   )
   ..addFlag(
@@ -532,23 +530,20 @@ ArgParser _buildArgParser() => ArgParser()
   )
   ..addOption(
     'baseline',
-    help:
-        'For audit: ignore the findings saved in this file, so only new ones '
+    help: 'For audit: ignore the findings saved in this file, so only new ones '
         'are reported and fail --strict.',
     valueHelp: 'path',
   )
   ..addOption(
     'unknown-member',
-    help:
-        'For patch: add a member of this name to each generated enum and '
+    help: 'For patch: add a member of this name to each generated enum and '
         'decode unrecognised values to it (@MappableEnum defaultValue).',
     valueHelp: 'name',
   )
   ..addMultiOption(
     'scheme',
     abbr: 's',
-    help:
-        'Only work on this swagger_parser scheme (repeatable). Not for '
+    help: 'Only work on this swagger_parser scheme (repeatable). Not for '
         'reorganize.',
     valueHelp: 'name',
   )
@@ -560,8 +555,7 @@ ArgParser _buildArgParser() => ArgParser()
   )
   ..addOption(
     'generator',
-    help:
-        'For run: the generation command, split on spaces. Defaults to '
+    help: 'For run: the generation command, split on spaces. Defaults to '
         '"dart run swagger_parser -f <config>".',
     valueHelp: 'command',
   )

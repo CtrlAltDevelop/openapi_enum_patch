@@ -170,9 +170,8 @@ class SchemaPreps {
       hoistParametersAndItems: node['hoist_parameters_and_items'] == true,
       jsonOnlyRequests: node['json_only_requests'] == true,
       stripResponseEnvelopes: node['strip_response_envelopes'] == true,
-      envelopeKeys: envelopeKeys.isEmpty
-          ? SchemaPrep.defaultEnvelopeKeys
-          : envelopeKeys,
+      envelopeKeys:
+          envelopeKeys.isEmpty ? SchemaPrep.defaultEnvelopeKeys : envelopeKeys,
       envelopeDataKey: node['envelope_data_key']?.toString() ?? 'data',
     );
   }
@@ -209,12 +208,12 @@ class SchemaPreps {
       for (final entry in node.entries)
         entry.key.toString(): switch (entry.value) {
           final List<Object?> values => [
-            for (final value in values)
-              value is YamlScalar ? value.value : value,
-          ],
+              for (final value in values)
+                value is YamlScalar ? value.value : value,
+            ],
           _ => throw SchemaPrepFormatException(
-            'Expected "$scheme.${entry.key}" to list the enum values.',
-          ),
+              'Expected "$scheme.${entry.key}" to list the enum values.',
+            ),
         },
     };
   }

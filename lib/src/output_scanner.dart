@@ -24,10 +24,9 @@ class OutputScanner {
     if (!modelsDir.existsSync()) return {};
 
     final stems = <String>{};
-    for (final file
-        in modelsDir
-            .listSync(recursive: true, followLinks: false)
-            .whereType<File>()) {
+    for (final file in modelsDir
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()) {
       if (!file.path.endsWith('.dart')) continue;
       if (file.path.endsWith(_mapperSuffix)) continue;
 

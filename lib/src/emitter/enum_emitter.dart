@@ -70,11 +70,12 @@ class ResolvedMembers {
     EnumEntry entry,
     EnumOverride override,
     Object value,
-  ) => DartNaming.safeMemberName(
-    override.names[value] ??
-        entry.schemaNames[value] ??
-        (value is int ? 'value$value' : value.toString().toLowerCase()),
-  );
+  ) =>
+      DartNaming.safeMemberName(
+        override.names[value] ??
+            entry.schemaNames[value] ??
+            (value is int ? 'value$value' : value.toString().toLowerCase()),
+      );
 
   final List<({String name, Object value})> members;
 

@@ -13,11 +13,11 @@ class ReorganizeResult {
   });
 
   const ReorganizeResult.noop()
-    : moved = 0,
-      groups = const [],
-      renamed = 0,
-      collisionsKept = 0,
-      plannedMoves = const {};
+      : moved = 0,
+        groups = const [],
+        renamed = 0,
+        collisionsKept = 0,
+        plannedMoves = const {};
 
   /// Number of model files moved into a namespace folder.
   final int moved;
@@ -39,9 +39,9 @@ class ReorganizeResult {
 
   String describe() => changed
       ? 'moved $moved models into ${groups.length} namespace folders; '
-            'renamed $renamed classes'
-            '${collisionsKept > 0 ? ', kept $collisionsKept prefixed to avoid '
-                      'collisions' : ''}'
+          'renamed $renamed classes'
+          '${collisionsKept > 0 ? ', kept $collisionsKept prefixed to avoid '
+              'collisions' : ''}'
       : 'models already reorganized';
 }
 
@@ -174,13 +174,12 @@ class ModelReorganizer {
   Map<String, _Move> _planMoves(Directory modelsDir) {
     final moves = <String, _Move>{};
 
-    final names =
-        modelsDir
-            .listSync(followLinks: false)
-            .whereType<File>()
-            .map((f) => p.basename(f.path))
-            .toList()
-          ..sort();
+    final names = modelsDir
+        .listSync(followLinks: false)
+        .whereType<File>()
+        .map((f) => p.basename(f.path))
+        .toList()
+      ..sort();
 
     for (final name in names) {
       final stem = _stemOf(name);
@@ -192,8 +191,7 @@ class ModelReorganizer {
       // Enum-ness is only visible on the source file; the mapper part carries
       // no annotation.
       final source = File(p.join(modelsDir.path, '$stem$_dartExtension'));
-      final isEnum =
-          source.existsSync() &&
+      final isEnum = source.existsSync() &&
           source.readAsStringSync().contains('@MappableEnum');
 
       final rest = stem == group ? stem : stem.substring(group.length + 1);

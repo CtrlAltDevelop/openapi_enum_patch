@@ -57,13 +57,13 @@ void main() {
   });
 
   EnumPatcher patcher() => EnumPatcher(
-    root: root.path,
-    config: const SwaggerParserConfig(
-      outputDirectory: 'lib/api',
-      useFlutterCompute: false,
-      schemes: [SchemeConfig(name: 'svc', schemaPath: 'schema.json')],
-    ),
-  );
+        root: root.path,
+        config: const SwaggerParserConfig(
+          outputDirectory: 'lib/api',
+          useFlutterCompute: false,
+          schemes: [SchemeConfig(name: 'svc', schemaPath: 'schema.json')],
+        ),
+      );
 
   test('patch gives existing enum files the export-declared names', () {
     write(
@@ -105,8 +105,7 @@ void main() {
 
   Object? mappingOf(Map<String, Object?> document, String schema) =>
       ((((document['components']! as Map)['schemas'] as Map)[schema]
-              as Map)['discriminator']
-          as Map)['mapping'];
+          as Map)['discriminator'] as Map)['mapping'];
 
   test('normalize rewrites discriminator.mapping', () {
     final document = polymorphic();

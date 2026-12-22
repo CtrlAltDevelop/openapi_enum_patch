@@ -40,9 +40,9 @@ class SarifFormatter {
                 'message': {
                   'text':
                       '${finding.issue.shortName}: ${finding.entry.schemaKey} '
-                      '(${finding.entry.className}) '
-                      '${finding.detail == null ? '' : '${finding.detail} '}'
-                      '[${finding.values.join(', ')}]',
+                          '(${finding.entry.className}) '
+                          '${finding.detail == null ? '' : '${finding.detail} '}'
+                          '[${finding.values.join(', ')}]',
                 },
                 'locations': [
                   {

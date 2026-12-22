@@ -12,11 +12,11 @@ const _schema =
 EnumEntry _level() => const RegistryBuilder().buildFromJson(_schema).all.single;
 
 AuditReport _audit(EnumOverrides overrides) => const EnumAuditor().audit(
-  registry: const RegistryBuilder().buildFromJson(
-    '{"components":{"schemas":{"Svc.Kind":{"type":"integer","enum":[0,1]}}}}',
-  ),
-  overrides: overrides,
-);
+      registry: const RegistryBuilder().buildFromJson(
+        '{"components":{"schemas":{"Svc.Kind":{"type":"integer","enum":[0,1]}}}}',
+      ),
+      overrides: overrides,
+    );
 
 void main() {
   test('scaffold lists unnamed values, commented out so audit still fails', () {

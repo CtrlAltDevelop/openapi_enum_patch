@@ -33,14 +33,15 @@ class AuditBaseline {
 
   /// [report] without the findings this baseline already contains.
   AuditReport newFindingsOf(AuditReport report) => AuditReport(
-    [
-      for (final finding in report.findings)
-        if (!keys.contains(keyOf(finding))) finding,
-    ],
-    schemaNamed: report.schemaNamed,
-    duplicateEnums: report.duplicateEnums,
-  );
+        [
+          for (final finding in report.findings)
+            if (!keys.contains(keyOf(finding))) finding,
+        ],
+        schemaNamed: report.schemaNamed,
+        duplicateEnums: report.duplicateEnums,
+      );
 
-  String toJsonString() =>
-      '${const JsonEncoder.withIndent('  ').convert({'findings': keys.toList()..sort()})}\n';
+  String toJsonString() => '${const JsonEncoder.withIndent('  ').convert({
+            'findings': keys.toList()..sort()
+          })}\n';
 }

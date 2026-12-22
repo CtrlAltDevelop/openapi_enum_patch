@@ -15,11 +15,11 @@ class PreparationResult {
   });
 
   const PreparationResult.noop()
-    : renamedSchemas = 0,
-      hoistedEnums = 0,
-      droppedRequestBodies = 0,
-      strippedEnvelopes = 0,
-      unnamedSchemas = const [];
+      : renamedSchemas = 0,
+        hoistedEnums = 0,
+        droppedRequestBodies = 0,
+        strippedEnvelopes = 0,
+        unnamedSchemas = const [];
 
   /// Components given a real name.
   final int renamedSchemas;
@@ -104,12 +104,10 @@ class SchemaPreparer {
     return PreparationResult(
       renamedSchemas: renamed,
       hoistedEnums: _hoistEnums(document, rescoped, prep, namespacePrefix),
-      droppedRequestBodies: prep.jsonOnlyRequests
-          ? _jsonOnlyRequests(document, prep.tags)
-          : 0,
-      strippedEnvelopes: prep.stripResponseEnvelopes
-          ? _stripEnvelopes(document, prep)
-          : 0,
+      droppedRequestBodies:
+          prep.jsonOnlyRequests ? _jsonOnlyRequests(document, prep.tags) : 0,
+      strippedEnvelopes:
+          prep.stripResponseEnvelopes ? _stripEnvelopes(document, prep) : 0,
       unnamedSchemas: [
         for (final name in rescoped)
           if (_hashName.hasMatch(_bareName(name, namespacePrefix))) name,
@@ -126,8 +124,8 @@ class SchemaPreparer {
 
   String _bareName(String name, String? prefix) =>
       prefix != null && name.startsWith('$prefix.')
-      ? name.substring(prefix.length + 1)
-      : name;
+          ? name.substring(prefix.length + 1)
+          : name;
 
   /// The components reachable from the operations carrying one of [tags],
   /// transitively. An empty [tags] puts every component in scope.
@@ -267,10 +265,10 @@ class SchemaPreparer {
     return {
       for (final entry in node.entries)
         if (!const {'title', 'description', 'example'}.contains(entry.key))
-          entry.key:
-              entry.key == r'$ref' && '${entry.value}'.startsWith(_refHead)
+          entry.key: entry.key == r'$ref' &&
+                  '${entry.value}'.startsWith(_refHead)
               ? '$_refHead'
-                    '${mapping['${entry.value}'.substring(_refHead.length)] ?? '${entry.value}'.substring(_refHead.length)}'
+                  '${mapping['${entry.value}'.substring(_refHead.length)] ?? '${entry.value}'.substring(_refHead.length)}'
               : _shape(entry.value, mapping),
     };
   }

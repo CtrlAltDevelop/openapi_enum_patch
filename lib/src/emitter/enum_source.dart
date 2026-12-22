@@ -1,8 +1,7 @@
 import '../models/enum_entry.dart';
 
 /// The lines every generated enum file starts with, up to its imports.
-const generatedHeader =
-    '// coverage:ignore-file\n'
+const generatedHeader = '// coverage:ignore-file\n'
     '// GENERATED CODE - DO NOT MODIFY BY HAND\n'
     '// ignore_for_file: type=lint, unused_import, '
     'invalid_annotation_target, unnecessary_import\n';

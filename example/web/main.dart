@@ -78,14 +78,13 @@ void _render(String schemaSource, String overridesSource) {
 
     audit.textContent =
         const AuditFormatter(overridesPath: 'enum_overrides.yaml').format(
-          const EnumAuditor().audit(registry: registry, overrides: overrideSet),
-        );
+      const EnumAuditor().audit(registry: registry, overrides: overrideSet),
+    );
 
     const emitter = DartMappableEnumEmitter();
     enums.textContent = registry.sortedBySchemaKey
         .map(
-          (entry) =>
-              '// ${entry.schemaKey}\n'
+          (entry) => '// ${entry.schemaKey}\n'
               '${emitter.emit(entry, overrideSet.overrideFor(entry.schemaKey).alignedTo(entry.values))}',
         )
         .join('\n');

@@ -23,13 +23,11 @@ void main() {
       ),
     ]);
 
-    final log =
-        jsonDecode(
-              const SarifFormatter(
-                overridesPath: 'enum_overrides.yaml',
-              ).format(report),
-            )
-            as Map;
+    final log = jsonDecode(
+      const SarifFormatter(
+        overridesPath: 'enum_overrides.yaml',
+      ).format(report),
+    ) as Map;
 
     expect(log['version'], '2.1.0');
     final run = (log['runs'] as List).single as Map;
@@ -41,10 +39,8 @@ void main() {
     expect(result['ruleId'], 'missingOverride');
     expect(result['level'], 'warning');
     expect((result['message'] as Map)['text'], contains('Svc.Level'));
-    final uri =
-        (((result['locations'] as List).single as Map)['physicalLocation']
-                as Map)['artifactLocation']
-            as Map;
+    final uri = (((result['locations'] as List).single
+        as Map)['physicalLocation'] as Map)['artifactLocation'] as Map;
     expect(uri['uri'], 'enum_overrides.yaml');
   });
 

@@ -124,14 +124,14 @@ class YamlEncoder {
   }
 
   String _inline(Object? value) => switch (value) {
-    null => 'null',
-    bool() => value.toString(),
-    num() => value.toString(),
-    String() => _scalar(value),
-    Map() => value.isEmpty ? '{}' : _scalar(value.toString()),
-    List() => value.isEmpty ? '[]' : _scalar(value.toString()),
-    _ => _scalar(value.toString()),
-  };
+        null => 'null',
+        bool() => value.toString(),
+        num() => value.toString(),
+        String() => _scalar(value),
+        Map() => value.isEmpty ? '{}' : _scalar(value.toString()),
+        List() => value.isEmpty ? '[]' : _scalar(value.toString()),
+        _ => _scalar(value.toString()),
+      };
 
   String _scalar(String value) {
     if (value.contains('\n')) return _doubleQuoted(value);

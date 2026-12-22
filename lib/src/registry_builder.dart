@@ -52,7 +52,8 @@ class RegistryBuilder {
     String content, {
     String? source,
     SchemaFormat? format,
-  }) => const SchemaCodec().decode(content, source: source, format: format);
+  }) =>
+      const SchemaCodec().decode(content, source: source, format: format);
 
   /// The namespace prefix of every component schema, as
   /// `file_prefix -> ClassPrefix` (`crm -> Crm`, `ai_analyst -> AiAnalyst`).

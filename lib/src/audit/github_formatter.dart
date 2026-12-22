@@ -8,13 +8,13 @@ class GithubFormatter {
   final String overridesPath;
 
   String format(AuditReport report) => [
-    for (final finding in report.findings)
-      '::warning file=${_property(overridesPath)},'
-          'title=${_property(finding.issue.shortName)}::'
-          '${_data('${finding.entry.schemaKey} (${finding.entry.className}) '
-          '${finding.detail == null ? '' : '${finding.detail} '}'
-          '[${finding.values.join(', ')}]')}\n',
-  ].join();
+        for (final finding in report.findings)
+          '::warning file=${_property(overridesPath)},'
+              'title=${_property(finding.issue.shortName)}::'
+              '${_data('${finding.entry.schemaKey} (${finding.entry.className}) '
+                  '${finding.detail == null ? '' : '${finding.detail} '}'
+                  '[${finding.values.join(', ')}]')}\n',
+      ].join();
 
   static String _data(String value) => value
       .replaceAll('%', '%25')

@@ -51,9 +51,8 @@ class DartMappableEnumEmitter implements EnumEmitter {
         unknown != null && !resolved.members.any((m) => m.name == unknown);
     for (var i = 0; i < resolved.members.length; i++) {
       final member = resolved.members[i];
-      final terminator = i == resolved.members.length - 1 && !addUnknown
-          ? ';'
-          : ',';
+      final terminator =
+          i == resolved.members.length - 1 && !addUnknown ? ';' : ',';
       if (i > 0) buffer.writeln();
       writeMemberDocs(buffer, entry, member.value);
       buffer
