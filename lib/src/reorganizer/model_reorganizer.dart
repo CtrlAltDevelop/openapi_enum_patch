@@ -9,13 +9,15 @@ class ReorganizeResult {
     required this.groups,
     required this.renamed,
     required this.collisionsKept,
+    this.plannedMoves = const {},
   });
 
   const ReorganizeResult.noop()
     : moved = 0,
       groups = const [],
       renamed = 0,
-      collisionsKept = 0;
+      collisionsKept = 0,
+      plannedMoves = const {};
 
   /// Number of model files moved into a namespace folder.
   final int moved;
@@ -29,6 +31,9 @@ class ReorganizeResult {
   /// Types that kept their prefix because stripping it would collide with
   /// another service's type of the same name.
   final int collisionsKept;
+
+  /// Old file stem to new path without extension, relative to `models/`.
+  final Map<String, String> plannedMoves;
 
   bool get changed => moved > 0;
 
@@ -137,24 +142,31 @@ class ModelReorganizer {
     required Directory modelsDir,
     required Directory apiDir,
     required List<Directory> rewriteRoots,
+    bool dryRun = false,
   }) {
     if (!modelsDir.existsSync()) return const ReorganizeResult.noop();
 
     final moves = _planMoves(modelsDir);
     if (moves.isEmpty) return const ReorganizeResult.noop();
 
-    _applyMoves(modelsDir, moves);
-    final renames = _planRenames(modelsDir, moves);
+    // A dry run moves nothing, so the declarations are still at the old paths.
+    if (!dryRun) _applyMoves(modelsDir, moves);
+    final renames = _planRenames(modelsDir, moves, moved: !dryRun);
     final collisions = _dropCollisions(renames);
 
-    _rewriteRelativeReferences(apiDir, modelsDir, moves);
-    _rewriteSources(rewriteRoots, modelsDir, moves, renames);
+    if (!dryRun) {
+      _rewriteRelativeReferences(apiDir, modelsDir, moves);
+      _rewriteSources(rewriteRoots, modelsDir, moves, renames);
+    }
 
     return ReorganizeResult(
       moved: moves.length,
       groups: (moves.values.map((m) => m.group).toSet().toList())..sort(),
       renamed: renames.length,
       collisionsKept: collisions,
+      plannedMoves: {
+        for (final e in moves.entries) e.key: _asUri(e.value.newRelative),
+      },
     );
   }
 
@@ -221,12 +233,17 @@ class ModelReorganizer {
   /// file, dropping the namespace prefix.
   Map<String, String> _planRenames(
     Directory modelsDir,
-    Map<String, _Move> moves,
-  ) {
+    Map<String, _Move> moves, {
+    required bool moved,
+  }) {
     final renames = <String, String>{};
 
-    for (final move in moves.values) {
-      final file = File(_destination(modelsDir, move, _dartExtension));
+    for (final MapEntry(key: stem, value: move) in moves.entries) {
+      final file = File(
+        moved
+            ? _destination(modelsDir, move, _dartExtension)
+            : p.join(modelsDir.path, '$stem$_dartExtension'),
+      );
       if (!file.existsSync()) continue;
 
       final prefix = groups[move.group]!;

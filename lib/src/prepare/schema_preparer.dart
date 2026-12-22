@@ -103,12 +103,7 @@ class SchemaPreparer {
 
     return PreparationResult(
       renamedSchemas: renamed,
-      hoistedEnums: _hoistEnums(
-        _schemas(document),
-        rescoped,
-        prep.hoistEnums,
-        namespacePrefix,
-      ),
+      hoistedEnums: _hoistEnums(document, rescoped, prep, namespacePrefix),
       droppedRequestBodies: prep.jsonOnlyRequests
           ? _jsonOnlyRequests(document, prep.tags)
           : 0,
@@ -285,45 +280,88 @@ class SchemaPreparer {
   /// The component is defined from the first occurrence found, so it keeps the
   /// exporter's own descriptions and extensions.
   int _hoistEnums(
-    Map<String, Object?> schemas,
+    Map<String, Object?> document,
     Set<String> scope,
-    Map<String, List<Object?>> hoists,
+    SchemaPrep prep,
     String? prefix,
   ) {
-    if (hoists.isEmpty || schemas.isEmpty) return 0;
+    final schemas = _schemas(document);
+    if (prep.hoistEnums.isEmpty || schemas.isEmpty) return 0;
 
+    final slots = _enumSlots(document, schemas, scope, prep);
     var hoisted = 0;
-    for (final hoist in hoists.entries) {
+    for (final hoist in prep.hoistEnums.entries) {
       final target = prefix == null ? hoist.key : '$prefix.${hoist.key}';
       final wanted = hoist.value.toSet();
       var definition = schemas[target];
 
-      for (final name in scope) {
-        final schema = schemas[name];
-        if (schema is! Map) continue;
-        final properties = schema['properties'];
-        if (properties is! Map) continue;
+      for (final (holder, key) in slots) {
+        final value = holder[key];
+        if (value is! Map) continue;
+        final values = value['enum'];
+        if (values is! List || values.toSet().length != wanted.length) continue;
+        if (!values.every(wanted.contains)) continue;
 
-        for (final property in properties.keys.toList()) {
-          final value = properties[property];
-          if (value is! Map) continue;
-          final values = value['enum'];
-          if (values is! List || values.toSet().length != wanted.length) {
-            continue;
-          }
-          if (!values.every(wanted.contains)) continue;
-
-          definition ??= Map<String, Object?>.from(
-            value.cast<String, Object?>(),
-          );
-          properties[property] = <String, Object?>{r'$ref': '$_refHead$target'};
-          hoisted++;
-        }
+        definition ??= Map<String, Object?>.from(value.cast<String, Object?>());
+        holder[key] = <String, Object?>{r'$ref': '$_refHead$target'};
+        hoisted++;
       }
 
       if (definition != null) schemas[target] = definition;
     }
     return hoisted;
+  }
+
+  /// Every place a schema an enum may be written inline on sits, as the map
+  /// holding it and its key there.
+  List<(Map<Object?, Object?>, Object?)> _enumSlots(
+    Map<String, Object?> document,
+    Map<String, Object?> schemas,
+    Set<String> scope,
+    SchemaPrep prep,
+  ) {
+    final slots = <(Map<Object?, Object?>, Object?)>[];
+    final deep = prep.hoistParametersAndItems;
+
+    void add(Map<Object?, Object?> holder, Object? key) {
+      slots.add((holder, key));
+      final value = holder[key];
+      if (deep && value is Map && value['items'] is Map) {
+        slots.add((value, 'items'));
+      }
+    }
+
+    for (final name in scope) {
+      final schema = schemas[name];
+      if (schema is! Map) continue;
+      if (deep && schema['items'] is Map) add(schema, 'items');
+      final properties = schema['properties'];
+      if (properties is! Map) continue;
+      for (final property in properties.keys) {
+        add(properties, property);
+      }
+    }
+
+    if (!deep) return slots;
+    final paths = document['paths'];
+    final operations = _operations(document, prep.tags).toSet();
+    final holders = [
+      ...operations,
+      // Parameters shared by every operation of a path sit on the path itself.
+      if (paths is Map)
+        for (final path in paths.values)
+          if (path is Map && path.values.any(operations.contains)) path,
+    ];
+    for (final holder in holders) {
+      final parameters = holder['parameters'];
+      if (parameters is! List) continue;
+      for (final parameter in parameters) {
+        if (parameter is Map && parameter['schema'] is Map) {
+          add(parameter, 'schema');
+        }
+      }
+    }
+    return slots;
   }
 
   /// Drops the media types that duplicate a request body's JSON schema.

@@ -36,6 +36,9 @@ Future<void> main(List<String> arguments) async {
     'patch',
     'audit',
     'reorganize',
+    'init',
+    'prune',
+    'run',
   }.contains(command)) {
     stderr
       ..writeln('Unknown command "$command".')
@@ -48,8 +51,8 @@ Future<void> main(List<String> arguments) async {
   final format = args.flag('json') ? 'json' : args.option('format')!;
   final check = args.flag('check');
   final dryRun = check || args.flag('dry-run');
-  if (dryRun && command == 'reorganize') {
-    stderr.writeln('--dry-run and --check do not support "reorganize".');
+  if (dryRun && command == 'run') {
+    stderr.writeln('--dry-run and --check do not support "run".');
     exitCode = 64;
     return;
   }
@@ -70,13 +73,34 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final schemes = args.multiOption('scheme').toSet();
+  final unknownSchemes = schemes.difference({
+    for (final scheme in config.schemes) scheme.name,
+  });
+  if (unknownSchemes.isNotEmpty ||
+      (schemes.isNotEmpty && command == 'reorganize')) {
+    stderr.writeln(
+      unknownSchemes.isNotEmpty
+          ? 'Unknown scheme: ${unknownSchemes.join(', ')}.'
+          : '--scheme does not support "reorganize".',
+    );
+    exitCode = 64;
+    return;
+  }
+
   final patcher = EnumPatcher(
     root: root,
     config: config,
-    emitter: DartMappableEnumEmitter(
-      useFlutterCompute: config.useFlutterCompute,
-      unknownMember: args.option('unknown-member'),
-    ),
+    onlySchemes: schemes.isEmpty ? null : schemes,
+    emitter: args.option('serializer') == 'json_serializable'
+        ? JsonSerializableEnumEmitter(
+            useFlutterCompute: config.useFlutterCompute,
+            unknownMember: args.option('unknown-member'),
+          )
+        : DartMappableEnumEmitter(
+            useFlutterCompute: config.useFlutterCompute,
+            unknownMember: args.option('unknown-member'),
+          ),
   );
   var needsChanges = false;
 
@@ -115,17 +139,20 @@ Future<void> main(List<String> arguments) async {
         _printAudit(report, args.option('overrides')!, format);
         if (args.flag('strict') && !report.isClean) exitCode = 1;
       case 'reorganize':
-        final result = patcher.reorganizeModels();
-        stdout.writeln('  ${result.describe()}');
+        needsChanges = _runReorganize(patcher, dryRun);
       case 'patch':
-        final result = patcher.patch(
-          _loadOverrides(p.join(root, args.option('overrides')!)),
-          dryRun: dryRun,
-          registry: await patcher.buildRegistryParallel(),
+        needsChanges = await _runPatch(patcher, args, root, format, dryRun);
+      case 'init':
+        await _runInit(patcher, root, args.option('overrides')!, dryRun);
+      case 'prune':
+        needsChanges = await _runPrune(
+          patcher,
+          root,
+          args.option('overrides')!,
+          dryRun,
         );
-        _printPatch(result, args.option('overrides')!, format);
-        needsChanges = result.hasChanges;
-        if (args.flag('strict') && !result.report.isClean) exitCode = 1;
+      case 'run':
+        await _runPipeline(patcher, args, root, format);
     }
     if (check && needsChanges) {
       stderr.writeln('Check failed: $command would change files.');
@@ -150,7 +177,154 @@ Future<void> main(List<String> arguments) async {
   } on FileSystemException catch (e) {
     stderr.writeln('Error: ${e.message} (${e.path})');
     exitCode = 1;
+  } on ProcessException catch (e) {
+    stderr.writeln('Error: could not run ${e.executable} — ${e.message}');
+    exitCode = 1;
   }
+}
+
+Future<bool> _runPatch(
+  EnumPatcher patcher,
+  ArgResults args,
+  String root,
+  String format,
+  bool dryRun,
+) async {
+  final result = patcher.patch(
+    _loadOverrides(p.join(root, args.option('overrides')!)),
+    dryRun: dryRun,
+    registry: await patcher.buildRegistryParallel(),
+  );
+  _printPatch(result, args.option('overrides')!, format);
+  if (args.flag('strict') && !result.report.isClean) exitCode = 1;
+  return result.hasChanges;
+}
+
+/// Returns whether any model moved (or, in a dry run, would move).
+bool _runReorganize(EnumPatcher patcher, bool dryRun) {
+  final result = patcher.reorganizeModels(dryRun: dryRun);
+  if (!dryRun || !result.changed) {
+    stdout.writeln('  ${result.describe()}');
+    return result.changed;
+  }
+  for (final move in result.plannedMoves.entries) {
+    stdout.writeln('  Would move ${move.key} -> ${move.value}');
+  }
+  return true;
+}
+
+Future<AuditReport> _auditReport(
+  EnumPatcher patcher,
+  EnumOverrides overrides,
+) async => patcher.patchDryRunReport(
+  overrides,
+  registry: await patcher.buildRegistryParallel(),
+);
+
+/// Writes a new overrides file, or prints the entries an existing one lacks:
+/// an existing file is hand-written, so it is never edited.
+Future<void> _runInit(
+  EnumPatcher patcher,
+  String root,
+  String overridesPath,
+  bool dryRun,
+) async {
+  final file = File(p.join(root, overridesPath));
+  final exists = file.existsSync();
+  final scaffold = scaffoldOverrides(
+    await _auditReport(patcher, _loadOverrides(file.path)),
+    header: !exists,
+  );
+  if (scaffold.isEmpty) {
+    stdout.writeln('  Every generated integer enum is named; nothing to add.');
+  } else if (exists || dryRun) {
+    if (exists) {
+      stderr.writeln('$overridesPath exists; merge these entries under enums:');
+    }
+    stdout.write(scaffold);
+  } else {
+    file
+      ..createSync(recursive: true)
+      ..writeAsStringSync(scaffold);
+    stdout.writeln('  Wrote $overridesPath; uncomment and name each value.');
+  }
+}
+
+Future<bool> _runPrune(
+  EnumPatcher patcher,
+  String root,
+  String overridesPath,
+  bool dryRun,
+) async {
+  final file = File(p.join(root, overridesPath));
+  if (!file.existsSync()) {
+    stdout.writeln('  No $overridesPath; nothing to prune.');
+    return false;
+  }
+  final source = file.readAsStringSync();
+  final result = pruneStaleNames(
+    source,
+    await _auditReport(patcher, EnumOverrides.parse(source)),
+  );
+  for (final entry in result.skipped.entries) {
+    stderr.writeln(
+      '  WARNING: remove by hand from "${entry.key}": ${entry.value}',
+    );
+  }
+  for (final entry in result.removed.entries) {
+    stdout.writeln(
+      '  ${dryRun ? 'Would remove' : 'Removed'} from ${entry.key}: '
+      '${entry.value}',
+    );
+  }
+  if (!result.changed) stdout.writeln('  No stale names to remove.');
+  if (result.changed && !dryRun) file.writeAsStringSync(result.content);
+  return result.changed;
+}
+
+/// Runs every stage in order, stopping at the first external tool that fails.
+Future<void> _runPipeline(
+  EnumPatcher patcher,
+  ArgResults args,
+  String root,
+  String format,
+) async {
+  final prep = args.option('prep')!;
+  _runPrepare(patcher, _loadPreps(p.join(root, prep)), prep, false);
+  _runNormalize(patcher, false);
+
+  final generator =
+      args.option('generator')?.split(' ') ??
+      ['dart', 'run', 'swagger_parser', '-f', args.option('config')!];
+  if (!await _exec(generator, root)) return;
+
+  await _runPatch(patcher, args, root, format, false);
+  if (args.flag('reorganize')) _runReorganize(patcher, false);
+  if (args.flag('build')) {
+    await _exec([
+      'dart',
+      'run',
+      'build_runner',
+      'build',
+      '--delete-conflicting-outputs',
+    ], root);
+  }
+}
+
+Future<bool> _exec(List<String> command, String root) async {
+  await stdout.flush();
+  final process = await Process.start(
+    command.first,
+    command.sublist(1),
+    workingDirectory: root,
+    mode: ProcessStartMode.inheritStdio,
+    runInShell: Platform.isWindows,
+  );
+  final code = await process.exitCode;
+  if (code == 0) return true;
+  stderr.writeln('Error: "${command.join(' ')}" exited with $code.');
+  exitCode = code;
+  return false;
 }
 
 SchemaPreps _loadPreps(String path) {
@@ -222,7 +396,7 @@ void _printPatch(PatchResult result, String overridesPath, String format) {
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(result.toJson()));
     return;
   }
-  if (format == 'sarif') {
+  if (format == 'sarif' || format == 'github') {
     _printAudit(result.report, overridesPath, format);
     return;
   }
@@ -280,6 +454,10 @@ void _printAudit(AuditReport report, String overridesPath, String format) {
       );
     case 'sarif':
       stdout.write(SarifFormatter(overridesPath: overridesPath).format(report));
+    case 'github':
+      stdout.write(
+        GithubFormatter(overridesPath: overridesPath).format(report),
+      );
     case 'markdown':
       stdout.write(
         MarkdownAuditFormatter(overridesPath: overridesPath).format(report),
@@ -329,7 +507,7 @@ ArgParser _buildArgParser() => ArgParser()
   ..addOption(
     'format',
     abbr: 'f',
-    allowed: ['text', 'json', 'markdown', 'sarif'],
+    allowed: ['text', 'json', 'markdown', 'sarif', 'github'],
     defaultsTo: 'text',
     help: 'For patch and audit: how to print the report.',
   )
@@ -337,15 +515,15 @@ ArgParser _buildArgParser() => ArgParser()
     'dry-run',
     negatable: false,
     help:
-        'For prepare, normalize and patch: write nothing; report what would '
-        'change (patch also prints a diff of each enum file).',
+        'For prepare, normalize, patch, reorganize, init and prune: write '
+        'nothing; report what would change.',
   )
   ..addFlag(
     'check',
     negatable: false,
     help:
-        'For prepare, normalize and patch: like --dry-run, and exit non-zero '
-        'when anything would change. For CI.',
+        'For prepare, normalize, patch, reorganize and prune: like --dry-run, '
+        'and exit non-zero when anything would change. For CI.',
   )
   ..addOption(
     'write-baseline',
@@ -365,6 +543,37 @@ ArgParser _buildArgParser() => ArgParser()
         'For patch: add a member of this name to each generated enum and '
         'decode unrecognised values to it (@MappableEnum defaultValue).',
     valueHelp: 'name',
+  )
+  ..addMultiOption(
+    'scheme',
+    abbr: 's',
+    help:
+        'Only work on this swagger_parser scheme (repeatable). Not for '
+        'reorganize.',
+    valueHelp: 'name',
+  )
+  ..addOption(
+    'serializer',
+    allowed: ['dart_mappable', 'json_serializable'],
+    defaultsTo: 'dart_mappable',
+    help: 'For patch and run: which enum files to emit.',
+  )
+  ..addOption(
+    'generator',
+    help:
+        'For run: the generation command, split on spaces. Defaults to '
+        '"dart run swagger_parser -f <config>".',
+    valueHelp: 'command',
+  )
+  ..addFlag(
+    'reorganize',
+    defaultsTo: true,
+    help: 'For run: reorganize the models after patching.',
+  )
+  ..addFlag(
+    'build',
+    defaultsTo: true,
+    help: 'For run: run build_runner at the end.',
   )
   ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this usage.')
   ..addFlag('version', negatable: false, help: 'Print the version.');
@@ -389,6 +598,9 @@ Commands:
   reorganize  Group flat models into per-namespace folders and strip the
               redundant prefix from their type names. Run AFTER patch and
               BEFORE build_runner.
+  init        Scaffold enum_overrides.yaml entries for the unnamed enums.
+  prune       Remove names for values the schema no longer declares.
+  run         prepare, normalize, generate, patch, reorganize, build_runner.
 
 Schemas may be JSON or YAML; the format is taken from the file extension
 (.json, .yaml, .yml) and sniffed from the content for anything else.

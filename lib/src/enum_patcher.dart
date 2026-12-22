@@ -110,6 +110,7 @@ class EnumPatcher {
     RegistryBuilder? registryBuilder,
     OutputScanner? scanner,
     EnumAuditor? auditor,
+    this.onlySchemes,
   }) : _emitter =
            emitter ??
            DartMappableEnumEmitter(useFlutterCompute: config.useFlutterCompute),
@@ -120,6 +121,23 @@ class EnumPatcher {
   /// The project root that all config paths are relative to.
   final String root;
   final SwaggerParserConfig config;
+
+  /// Scheme names to limit preparation, normalisation, patching and the audit
+  /// to; `null` means every configured scheme. [reorganizeModels] ignores it.
+  final Set<String>? onlySchemes;
+
+  Iterable<SchemeConfig> get _schemes => config.schemes.where(
+    (scheme) => onlySchemes?.contains(scheme.name) ?? true,
+  );
+
+  /// The file stems of the enums in [onlySchemes]; `null` when unfiltered.
+  Set<String>? _selectedStems() => onlySchemes == null
+      ? null
+      : _registryBuilder
+            .build([for (final scheme in _schemes) ?_read(scheme)?.document])
+            .entries
+            .keys
+            .toSet();
 
   final EnumEmitter _emitter;
   final RegistryBuilder _registryBuilder;
@@ -141,7 +159,7 @@ class EnumPatcher {
     bool dryRun = false,
   }) {
     final results = <String, PreparationResult>{};
-    for (final scheme in config.schemes) {
+    for (final scheme in _schemes) {
       final prep = preps.prepFor(scheme.name);
       if (prep.isEmpty) continue;
 
@@ -166,7 +184,7 @@ class EnumPatcher {
     bool dryRun = false,
   }) {
     final results = <NormalizationResult>[];
-    for (final scheme in config.schemes) {
+    for (final scheme in _schemes) {
       final schema = _read(scheme);
       if (schema == null) continue;
 
@@ -212,6 +230,7 @@ class EnumPatcher {
   ReorganizeResult reorganizeModels({
     List<String> rewriteRoots = const ['lib', 'test'],
     Map<String, String>? groups,
+    bool dryRun = false,
   }) {
     final prefixes = groups ?? _namespacePrefixes();
     if (prefixes.isEmpty) return const ReorganizeResult.noop();
@@ -220,6 +239,7 @@ class EnumPatcher {
       modelsDir: modelsDir,
       apiDir: outputDir,
       rewriteRoots: [for (final r in rewriteRoots) Directory(p.join(root, r))],
+      dryRun: dryRun,
     );
   }
 
@@ -261,8 +281,14 @@ class EnumPatcher {
   }) => _auditor.audit(
     registry: registry ?? buildRegistry(),
     overrides: overrides,
-    generatedStems: _scanner.generatedStems(modelsDir),
+    generatedStems: _within(
+      _selectedStems(),
+      _scanner.generatedStems(modelsDir),
+    ),
   );
+
+  Set<String> _within(Set<String>? selected, Set<String> stems) =>
+      selected == null ? stems : stems.intersection(selected);
 
   /// Runs the post-generation passes. Run this *after* `swagger_parser`.
   ///
@@ -277,6 +303,8 @@ class EnumPatcher {
     registry ??= buildRegistry();
     final changes = <FileChange>[];
     final stemsByKey = registry.stemsBySchemaKey;
+    final selected = _selectedStems();
+    bool skip(String stem) => selected != null && !selected.contains(stem);
 
     final generated = <String>[];
     final generatedSet = <String>{};
@@ -293,6 +321,7 @@ class EnumPatcher {
         unresolved.add(stem);
         continue;
       }
+      if (skip(stem)) continue;
       _write(entry, overrides.overrideFor(entry.schemaKey), dryRun, changes);
       generated.add(stem);
       generatedSet.add(stem);
@@ -315,6 +344,7 @@ class EnumPatcher {
         }
         continue;
       }
+      if (skip(stem)) continue;
       // Already written with overrides.
       if (generatedSet.contains(stem)) continue;
       if (!File(p.join(modelsDir.path, '$stem.dart')).existsSync()) continue;
@@ -326,9 +356,10 @@ class EnumPatcher {
     // Pass 3 — existing files take the names the export declares.
     for (final entry in registry.entries.entries) {
       final stem = entry.key;
-      if (entry.value.schemaNames.isEmpty || !entry.value.isIntegerEnum) {
-        continue;
-      }
+      final named =
+          entry.value.schemaNames.isNotEmpty ||
+          entry.value.schemaDeprecations.isNotEmpty;
+      if (!named || !entry.value.isIntegerEnum || skip(stem)) continue;
       if (generatedSet.contains(stem) || overridden.containsKey(stem)) continue;
       final override = overrides.overrideFor(entry.value.schemaKey);
       if (override.isNotEmpty) continue;
@@ -351,10 +382,10 @@ class EnumPatcher {
         registry: registry,
         overrides: overrides,
         // A dry run wrote nothing, so the files it would generate count too.
-        generatedStems: {
+        generatedStems: _within(selected, {
           ..._scanner.generatedStems(modelsDir),
           ...generatedSet,
-        },
+        }),
       ),
     );
   }

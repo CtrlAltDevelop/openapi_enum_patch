@@ -12,6 +12,7 @@ class EnumEntry {
     required this.isIntegerEnum,
     this.schemaNames = const {},
     this.schemaDescriptions = const {},
+    this.schemaDeprecations = const {},
   });
 
   /// The `components.schemas` key, e.g. `CRM.Enums.AccountStatus`.
@@ -42,6 +43,10 @@ class EnumEntry {
   /// Per-value descriptions the export declares (`x-enum-descriptions`), as
   /// `value -> text`. Emitted as doc comments on the generated members.
   final Map<Object, String> schemaDescriptions;
+
+  /// Values the export marks as deprecated (`x-enum-deprecated`), as
+  /// `value -> message`. Emitted as `@Deprecated` on the generated members.
+  final Map<Object, String> schemaDeprecations;
 
   /// Whether the export names every value this enum declares, so no override
   /// is needed for it at all.

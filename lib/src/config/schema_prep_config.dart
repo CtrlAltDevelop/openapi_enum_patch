@@ -21,6 +21,7 @@ class SchemaPrep {
     this.tags = const {},
     this.renameSchemas = const {},
     this.hoistEnums = const {},
+    this.hoistParametersAndItems = false,
     this.jsonOnlyRequests = false,
     this.stripResponseEnvelopes = false,
     this.envelopeKeys = defaultEnvelopeKeys,
@@ -63,6 +64,10 @@ class SchemaPrep {
   /// `Enum0`, `Enum1`, … per occurrence. Every inline enum in scope whose
   /// values match is replaced by a `$ref` to a single named component.
   final Map<String, List<Object?>> hoistEnums;
+
+  /// Whether [hoistEnums] also replaces inline enums written on operation
+  /// parameters and on array items, not only on component properties.
+  final bool hoistParametersAndItems;
 
   /// Whether to drop the non-JSON twins of a request body that declares the
   /// same schema under several media types.
@@ -162,6 +167,7 @@ class SchemaPreps {
       tags: _stringSet(scheme, node['tags']),
       renameSchemas: _stringMap(scheme, node['rename_schemas']),
       hoistEnums: _valueListMap(scheme, node['hoist_enums']),
+      hoistParametersAndItems: node['hoist_parameters_and_items'] == true,
       jsonOnlyRequests: node['json_only_requests'] == true,
       stripResponseEnvelopes: node['strip_response_envelopes'] == true,
       envelopeKeys: envelopeKeys.isEmpty

@@ -2,6 +2,7 @@ import '../models/enum_entry.dart';
 import '../naming/dart_naming.dart';
 import '../models/enum_override.dart';
 import 'enum_emitter.dart';
+import 'enum_source.dart';
 
 /// Emits a `dart_mappable` enum, matching the shape `swagger_parser` produces
 /// so the generated file drops straight into the existing output tree.
@@ -31,12 +32,7 @@ class DartMappableEnumEmitter implements EnumEmitter {
         : DartNaming.safeMemberName(requestedUnknown);
 
     final buffer = StringBuffer()
-      ..writeln('// coverage:ignore-file')
-      ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND')
-      ..writeln(
-        '// ignore_for_file: type=lint, unused_import, '
-        'invalid_annotation_target, unnecessary_import',
-      )
+      ..write(generatedHeader)
       ..writeln()
       ..writeln("import 'dart:async';")
       ..writeln()
@@ -59,16 +55,9 @@ class DartMappableEnumEmitter implements EnumEmitter {
           ? ';'
           : ',';
       if (i > 0) buffer.writeln();
-      final description = entry.schemaDescriptions[member.value];
-      if (description != null) {
-        for (final line in description.split('\n')) {
-          buffer.writeln(
-            line.trim().isEmpty ? '  ///' : '  /// ${line.trim()}',
-          );
-        }
-      }
+      writeMemberDocs(buffer, entry, member.value);
       buffer
-        ..writeln('  @MappableValue(${_literal(member.value)})')
+        ..writeln('  @MappableValue(${dartLiteral(member.value)})')
         ..writeln('  ${member.name}$terminator');
     }
     if (addUnknown) {
@@ -85,61 +74,15 @@ class DartMappableEnumEmitter implements EnumEmitter {
       ..writeln('}');
 
     if (useFlutterCompute) {
-      _writeComputeHelpers(buffer, entry.className, dartType);
+      writeComputeHelpers(
+        buffer,
+        entry.className,
+        dartType,
+        decode: '${entry.className}Mapper.fromValue',
+        encode: 'toValue()',
+      );
     }
 
     return buffer.toString();
-  }
-
-  void _writeComputeHelpers(
-    StringBuffer buffer,
-    String className,
-    String dartType,
-  ) {
-    buffer
-      ..writeln()
-      ..writeln('// Flutter compute serialization functions for $className')
-      ..writeln('FutureOr<$className> deserialize$className($dartType json) =>')
-      ..writeln('    ${className}Mapper.fromValue(json);')
-      ..writeln()
-      ..writeln(
-        'FutureOr<List<$className>> '
-        'deserialize${className}List(List<$dartType> json) =>',
-      )
-      ..writeln('    json.map(${className}Mapper.fromValue).toList();')
-      ..writeln()
-      ..writeln(
-        'FutureOr<$dartType?> '
-        'serialize$className($className? object) =>',
-      )
-      ..writeln('    object?.toValue() as $dartType?;')
-      ..writeln()
-      ..writeln(
-        'FutureOr<List<$dartType?>> '
-        'serialize${className}List(List<$className>? objects) =>',
-      )
-      ..writeln(
-        '    objects?.map((e) => e.toValue() as $dartType?).toList() '
-        '?? [];',
-      );
-  }
-
-  /// String values must be quoted; integers must not.
-  ///
-  /// A `$` has to be escaped along with the quote and the backslash: a value
-  /// like `USD$` would otherwise emit `'USD$'`, which Dart reads as the start
-  /// of an interpolation and refuses to compile. Control characters are
-  /// escaped too, so a value carrying a newline stays on one line.
-  String _literal(Object value) {
-    if (value is int) return '$value';
-    final escaped = value
-        .toString()
-        .replaceAll(r'\', r'\\')
-        .replaceAll(r'$', r'\$')
-        .replaceAll("'", r"\'")
-        .replaceAll('\n', r'\n')
-        .replaceAll('\r', r'\r')
-        .replaceAll('\t', r'\t');
-    return "'$escaped'";
   }
 }
