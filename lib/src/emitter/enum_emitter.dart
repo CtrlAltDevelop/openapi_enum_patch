@@ -24,9 +24,10 @@ class ResolvedMembers {
   /// that made this package necessary.
   factory ResolvedMembers.resolve(EnumEntry entry, EnumOverride rawOverride) {
     final override = rawOverride.alignedTo(entry.values);
+    final declared = entry.values.toSet();
     final values = <Object>[
       ...entry.values,
-      ...override.extra.where((value) => !entry.values.contains(value)),
+      ...override.extra.where((value) => !declared.contains(value)),
     ];
 
     // Pass 1 — the identifier each value asks for.

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// A unified-style diff of [after] against [before], or an empty string when
 /// they are equal. A `null` [before] means the file does not exist yet.
 ///
@@ -12,19 +14,21 @@ String unifiedDiff({
   final oldLines = before == null ? const <String>[] : _lines(before);
   final newLines = _lines(after);
 
-  // lengths[i][j]: LCS length of oldLines[i..] and newLines[j..].
-  final lengths = List.generate(
-    oldLines.length + 1,
-    (_) => List.filled(newLines.length + 1, 0),
-  );
+  // deletes[i * m + j]: whether the walk drops oldLines[i] rather than adding
+  // newLines[j]. One byte per cell; the LCS lengths need only two rows.
+  final m = newLines.length;
+  final deletes = Uint8List(oldLines.length * m);
+  var below = Int32List(m + 1);
+  var row = Int32List(m + 1);
   for (var i = oldLines.length - 1; i >= 0; i--) {
-    for (var j = newLines.length - 1; j >= 0; j--) {
-      lengths[i][j] = oldLines[i] == newLines[j]
-          ? lengths[i + 1][j + 1] + 1
-          : (lengths[i + 1][j] >= lengths[i][j + 1]
-                ? lengths[i + 1][j]
-                : lengths[i][j + 1]);
+    for (var j = m - 1; j >= 0; j--) {
+      final delete = below[j] >= row[j + 1];
+      if (delete) deletes[i * m + j] = 1;
+      row[j] = oldLines[i] == newLines[j]
+          ? below[j + 1] + 1
+          : (delete ? below[j] : row[j + 1]);
     }
+    (below, row) = (row, below);
   }
 
   final buffer = StringBuffer()
@@ -37,7 +41,7 @@ String unifiedDiff({
       buffer.writeln(' ${oldLines[i]}');
       i++;
       j++;
-    } else if (lengths[i + 1][j] >= lengths[i][j + 1]) {
+    } else if (deletes[i * m + j] == 1) {
       buffer.writeln('-${oldLines[i++]}');
     } else {
       buffer.writeln('+${newLines[j++]}');
