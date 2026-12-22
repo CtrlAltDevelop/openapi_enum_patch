@@ -290,6 +290,28 @@ bash scripts/generate_api.sh
 git diff --exit-code -- lib/generated openapi
 ```
 
+### Init, prune, one scheme, and `run`
+
+```bash
+dart run openapi_enum_patch init              # scaffold entries for unnamed enums
+dart run openapi_enum_patch prune --dry-run   # list stale names; drop --dry-run to remove
+dart run openapi_enum_patch patch --scheme crm # one scheme only (repeatable)
+dart run openapi_enum_patch run               # prepare → ... → build_runner
+dart run openapi_enum_patch reorganize --check # list the moves, exit 1 if any
+```
+
+`init` writes `enum_overrides.yaml` when there is none, with each name commented
+out so the audit keeps failing until you fill it in; when the file exists it
+prints the missing entries for you to merge. `prune` deletes only stale lines
+and keeps your comments; a flow mapping (`{0: a}`) is reported, not edited.
+`run` takes `--generator "<command>"`, `--no-reorganize` and `--no-build`.
+
+For `json_serializable` projects, `--serializer json_serializable` emits
+`@JsonEnum` files (`JsonSerializableEnumEmitter` in the library). In CI,
+`--format github` prints findings as workflow annotations (`GithubFormatter`).
+`scaffoldOverrides` and `pruneStaleNames` are the library forms of `init` and
+`prune`, and `EnumPatcher(onlySchemes: ...)` of `--scheme`.
+
 ## Schema formats
 
 Schemas may be **JSON or YAML** — every command reads both, and a project can
@@ -381,6 +403,8 @@ behaves exactly as before.
 
 `x-enum-descriptions` (a list parallel to `enum`, also spelled
 `x-enumDescriptions`) is written above each generated member as `///` lines.
+`x-enum-deprecated` (parallel to `enum`; `true` or a message) adds
+`@Deprecated` to the member.
 
 ## The audit
 
@@ -447,7 +471,8 @@ qualified here too.
 three anonymous enums to a generator: `Enum0`, `Enum1`, `Enum2`. Every inline
 enum in scope whose values match a `hoist_enums` entry becomes a `$ref` to one
 named component, defined from the first occurrence so it keeps the exporter's
-own descriptions and extensions.
+own descriptions and extensions. Add `hoist_parameters_and_items: true` to
+also hoist enums written on operation parameters and array items.
 
 **One body under three media types.** A body declared as JSON, form-encoded and
 multipart makes the generator pick the multipart one, turning a plain POST into
