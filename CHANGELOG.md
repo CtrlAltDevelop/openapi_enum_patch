@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The minimum Dart SDK is now 3.4 (was 3.12).
+
 ## 1.6.0
 
 - **`init`** scaffolds override entries for unnamed enums; **`prune`** removes

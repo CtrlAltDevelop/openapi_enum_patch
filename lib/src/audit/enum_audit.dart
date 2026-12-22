@@ -22,21 +22,23 @@ enum AuditIssue {
 
   /// A short human label used as the report section heading.
   String get shortName => switch (this) {
-    AuditIssue.missingOverride => 'MISSING OVERRIDE',
-    AuditIssue.missingNames => 'MISSING NAMES',
-    AuditIssue.staleNames => 'STALE NAMES',
-    AuditIssue.duplicateNames => 'DUPLICATE NAMES',
-  };
+        AuditIssue.missingOverride => 'MISSING OVERRIDE',
+        AuditIssue.missingNames => 'MISSING NAMES',
+        AuditIssue.staleNames => 'STALE NAMES',
+        AuditIssue.duplicateNames => 'DUPLICATE NAMES',
+      };
 
   /// One line explaining why the issue matters.
   String get explanation => switch (this) {
-    AuditIssue.missingOverride => 'integer enums generate as value0, value1, …',
-    AuditIssue.missingNames => 'the names given do not cover every value',
-    AuditIssue.staleNames => 'override names a value absent from the schema',
-    AuditIssue.duplicateNames =>
-      'two values share one member name, emitted '
-          r'as name$1, name$2',
-  };
+        AuditIssue.missingOverride =>
+          'integer enums generate as value0, value1, …',
+        AuditIssue.missingNames => 'the names given do not cover every value',
+        AuditIssue.staleNames =>
+          'override names a value absent from the schema',
+        AuditIssue.duplicateNames =>
+          'two values share one member name, emitted '
+              r'as name$1, name$2',
+      };
 }
 
 /// One problem found for one enum.
@@ -92,24 +94,24 @@ class AuditReport {
   /// The report as JSON-encodable data, for tooling that reads it instead of
   /// the text block — CI annotations, dashboards.
   Map<String, Object?> toJson() => {
-    'clean': isClean,
-    'schemaNamed': schemaNamed,
-    if (duplicateEnums.isNotEmpty)
-      'duplicateEnums': [
-        for (final group in duplicateEnums)
-          [for (final e in group) e.schemaKey],
-      ],
-    'findings': [
-      for (final finding in findings)
-        {
-          'issue': finding.issue.name,
-          'schemaKey': finding.entry.schemaKey,
-          'className': finding.entry.className,
-          'values': finding.values,
-          'detail': ?finding.detail,
-        },
-    ],
-  };
+        'clean': isClean,
+        'schemaNamed': schemaNamed,
+        if (duplicateEnums.isNotEmpty)
+          'duplicateEnums': [
+            for (final group in duplicateEnums)
+              [for (final e in group) e.schemaKey],
+          ],
+        'findings': [
+          for (final finding in findings)
+            {
+              'issue': finding.issue.name,
+              'schemaKey': finding.entry.schemaKey,
+              'className': finding.entry.className,
+              'values': finding.values,
+              if (finding.detail case final detail?) 'detail': detail,
+            },
+        ],
+      };
 
   List<AuditFinding> byIssue(AuditIssue issue) =>
       findings.where((finding) => finding.issue == issue).toList();
@@ -140,9 +142,8 @@ class EnumAuditor {
       }
       audited.add(entry);
 
-      final override = overrides
-          .overrideFor(entry.schemaKey)
-          .alignedTo(entry.values);
+      final override =
+          overrides.overrideFor(entry.schemaKey).alignedTo(entry.values);
 
       // Collisions are checked for every enum, string ones included: a string
       // enum declaring both `Draft` and `draft` lowercases them onto one

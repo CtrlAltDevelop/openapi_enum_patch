@@ -64,19 +64,19 @@ class PatchResult {
 
   /// The result as JSON-encodable data, audit included.
   Map<String, Object?> toJson() => {
-    'dryRun': dryRun,
-    'hasChanges': hasChanges,
-    'generated': generated,
-    'overridden': overridden,
-    'changes': [
-      for (final c in changes)
-        {'path': c.path, 'action': c.isNew ? 'create' : 'update'},
-    ],
-    'unknownOverrideKeys': unknownOverrideKeys,
-    'shadowedOverrideKeys': shadowedOverrideKeys,
-    'unresolvedImports': unresolvedImports,
-    'audit': report.toJson(),
-  };
+        'dryRun': dryRun,
+        'hasChanges': hasChanges,
+        'generated': generated,
+        'overridden': overridden,
+        'changes': [
+          for (final c in changes)
+            {'path': c.path, 'action': c.isNew ? 'create' : 'update'},
+        ],
+        'unknownOverrideKeys': unknownOverrideKeys,
+        'shadowedOverrideKeys': shadowedOverrideKeys,
+        'unresolvedImports': unresolvedImports,
+        'audit': report.toJson(),
+      };
 
   /// Stems written because a client imported them but no file existed.
   final List<String> generated;
@@ -111,12 +111,12 @@ class EnumPatcher {
     OutputScanner? scanner,
     EnumAuditor? auditor,
     this.onlySchemes,
-  }) : _emitter =
-           emitter ??
-           DartMappableEnumEmitter(useFlutterCompute: config.useFlutterCompute),
-       _registryBuilder = registryBuilder ?? const RegistryBuilder(),
-       _scanner = scanner ?? const OutputScanner(),
-       _auditor = auditor ?? const EnumAuditor();
+  })  : _emitter = emitter ??
+            DartMappableEnumEmitter(
+                useFlutterCompute: config.useFlutterCompute),
+        _registryBuilder = registryBuilder ?? const RegistryBuilder(),
+        _scanner = scanner ?? const OutputScanner(),
+        _auditor = auditor ?? const EnumAuditor();
 
   /// The project root that all config paths are relative to.
   final String root;
@@ -127,17 +127,20 @@ class EnumPatcher {
   final Set<String>? onlySchemes;
 
   Iterable<SchemeConfig> get _schemes => config.schemes.where(
-    (scheme) => onlySchemes?.contains(scheme.name) ?? true,
-  );
+        (scheme) => onlySchemes?.contains(scheme.name) ?? true,
+      );
 
   /// The file stems of the enums in [onlySchemes]; `null` when unfiltered.
   Set<String>? _selectedStems() => onlySchemes == null
       ? null
       : _registryBuilder
-            .build([for (final scheme in _schemes) ?_read(scheme)?.document])
-            .entries
-            .keys
-            .toSet();
+          .build([
+            for (final scheme in _schemes)
+              if (_read(scheme)?.document case final document?) document
+          ])
+          .entries
+          .keys
+          .toSet();
 
   final EnumEmitter _emitter;
   final RegistryBuilder _registryBuilder;
@@ -203,10 +206,10 @@ class EnumPatcher {
 
   /// The namespace prefix `normalize` gives [scheme]'s components.
   String _prefixFor(SchemeConfig scheme) => SchemaNormalizer.toNamespacePrefix(
-    scheme.name.isNotEmpty
-        ? scheme.name
-        : p.basenameWithoutExtension(scheme.schemaPath),
-  );
+        scheme.name.isNotEmpty
+            ? scheme.name
+            : p.basenameWithoutExtension(scheme.schemaPath),
+      );
 
   /// Reads every configured schema and indexes the enums in them.
   EnumRegistry buildRegistry() => _registryBuilder.build(_documents());
@@ -219,7 +222,10 @@ class EnumPatcher {
       for (final scheme in config.schemes)
         _decodeInIsolate(p.join(root, scheme.schemaPath), scheme.schemaPath),
     ]);
-    return _registryBuilder.build([for (final d in decoded) ?d]);
+    return _registryBuilder.build([
+      for (final d in decoded)
+        if (d != null) d
+    ]);
   }
 
   /// Groups the flat generated models into per-namespace folders and strips
@@ -249,8 +255,9 @@ class EnumPatcher {
 
   /// Every configured schema that exists on disk, decoded.
   List<Map<String, Object?>> _documents() => [
-    for (final scheme in config.schemes) ?_read(scheme)?.document,
-  ];
+        for (final scheme in config.schemes)
+          if (_read(scheme)?.document case final document?) document,
+      ];
 
   /// Reads and decodes [scheme]'s document, or `null` when the file is not
   /// there — a scheme may be configured before its export has been downloaded.
@@ -278,14 +285,15 @@ class EnumPatcher {
   AuditReport patchDryRunReport(
     EnumOverrides overrides, {
     EnumRegistry? registry,
-  }) => _auditor.audit(
-    registry: registry ?? buildRegistry(),
-    overrides: overrides,
-    generatedStems: _within(
-      _selectedStems(),
-      _scanner.generatedStems(modelsDir),
-    ),
-  );
+  }) =>
+      _auditor.audit(
+        registry: registry ?? buildRegistry(),
+        overrides: overrides,
+        generatedStems: _within(
+          _selectedStems(),
+          _scanner.generatedStems(modelsDir),
+        ),
+      );
 
   Set<String> _within(Set<String>? selected, Set<String> stems) =>
       selected == null ? stems : stems.intersection(selected);
@@ -356,8 +364,7 @@ class EnumPatcher {
     // Pass 3 — existing files take the names the export declares.
     for (final entry in registry.entries.entries) {
       final stem = entry.key;
-      final named =
-          entry.value.schemaNames.isNotEmpty ||
+      final named = entry.value.schemaNames.isNotEmpty ||
           entry.value.schemaDeprecations.isNotEmpty;
       if (!named || !entry.value.isIntegerEnum || skip(stem)) continue;
       if (generatedSet.contains(stem) || overridden.containsKey(stem)) continue;
@@ -449,13 +456,14 @@ class _SchemaFile {
 Future<Map<String, Object?>?> _decodeInIsolate(
   String path,
   String schemaPath,
-) => Isolate.run(() {
-  final file = File(path);
-  if (!file.existsSync()) return null;
-  final content = file.readAsStringSync();
-  return const SchemaCodec().decode(
-    content,
-    source: schemaPath,
-    format: SchemaFormat.resolve(path: schemaPath, content: content),
-  );
-});
+) =>
+    Isolate.run(() {
+      final file = File(path);
+      if (!file.existsSync()) return null;
+      final content = file.readAsStringSync();
+      return const SchemaCodec().decode(
+        content,
+        source: schemaPath,
+        format: SchemaFormat.resolve(path: schemaPath, content: content),
+      );
+    });

@@ -15,7 +15,7 @@ what would be reported and generated, in your browser.
 [![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml?query=branch%3Amain)
 [![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/blob/main/LICENSE)
 [![live playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/openapi_enum_patch/)
-[![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Dart](https://img.shields.io/badge/Dart-%5E3.4-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/openapi_enum_patch/main)](https://github.com/CtrlAltDevelop/openapi_enum_patch/commits/main)
 
 Prepare an OpenAPI export for code generation, give real names to the integer
@@ -55,7 +55,7 @@ uploaded.
 
 ## Requirements
 
-Dart SDK `^3.12.0` — verified against Dart 3.13.0 and Flutter 3.47.0. This is a
+Dart SDK `^3.4.0`. This is a
 pure Dart CLI package, so it carries no Flutter SDK constraint and works from
 either a `dart` or a `flutter` project.
 
