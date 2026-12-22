@@ -1,15 +1,22 @@
 # openapi_enum_patch
 
-**▶ [Live playground](https://ctrlaltdev.me/openapi_enum_patch/)** — paste a schema and an `enum_overrides.yaml` and see
+<p align="center">
+  <a href="https://ctrlaltdev.me/openapi_enum_patch/">
+    <img src="https://img.shields.io/badge/%E2%96%B6_LIVE_PLAYGROUND-Try_it_in_your_browser-0175C2?style=for-the-badge&logo=dart&logoColor=white&labelColor=0F172A" alt="Live playground: try it in your browser" height="44">
+  </a>
+</p>
+
+Paste a schema and an `enum_overrides.yaml` and see
 what would be reported and generated, in your browser.
 
 [![pub package](https://img.shields.io/pub/v/openapi_enum_patch.svg)](https://pub.dev/packages/openapi_enum_patch)
 [![pub points](https://img.shields.io/pub/points/openapi_enum_patch)](https://pub.dev/packages/openapi_enum_patch/score)
-[![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml)
+[![pub likes](https://img.shields.io/pub/likes/openapi_enum_patch)](https://pub.dev/packages/openapi_enum_patch/score)
+[![CI](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CtrlAltDevelop/openapi_enum_patch/actions/workflows/ci.yml?query=branch%3Amain)
 [![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/openapi_enum_patch/blob/main/LICENSE)
-[![playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/openapi_enum_patch/)
+[![live playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/openapi_enum_patch/)
 [![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
-[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/openapi_enum_patch)](https://github.com/CtrlAltDevelop/openapi_enum_patch/commits)
+[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/openapi_enum_patch/main)](https://github.com/CtrlAltDevelop/openapi_enum_patch/commits/main)
 
 Prepare an OpenAPI export for code generation, give real names to the integer
 enums [`swagger_parser`][sp] generates from it, fill in the enum files it skips,
