@@ -12,6 +12,7 @@ class EnumEntry {
     required this.isIntegerEnum,
     this.schemaNames = const {},
     this.schemaDescriptions = const {},
+    this.schemaDeprecations = const {},
   });
 
   /// The `components.schemas` key, e.g. `CRM.Enums.AccountStatus`.
@@ -43,6 +44,10 @@ class EnumEntry {
   /// `value -> text`. Emitted as doc comments on the generated members.
   final Map<Object, String> schemaDescriptions;
 
+  /// Values the export marks as deprecated (`x-enum-deprecated`), as
+  /// `value -> message`. Emitted as `@Deprecated` on the generated members.
+  final Map<Object, String> schemaDeprecations;
+
   /// Whether the export names every value this enum declares, so no override
   /// is needed for it at all.
   bool get isSchemaNamed =>
@@ -57,7 +62,9 @@ class EnumEntry {
 class EnumRegistry {
   const EnumRegistry(this.entries, {this.shadowed = const {}});
 
-  const EnumRegistry.empty() : entries = const {}, shadowed = const {};
+  const EnumRegistry.empty()
+      : entries = const {},
+        shadowed = const {};
 
   /// Schema keys that generate to the same file as a later schema and so were
   /// overwritten, as `shadowed key -> the key that won`.
@@ -79,11 +86,10 @@ class EnumRegistry {
 
   /// Reverse index from schema key to file stem, for override lookups.
   Map<String, String> get stemsBySchemaKey => {
-    for (final entry in entries.entries) entry.value.schemaKey: entry.key,
-  };
+        for (final entry in entries.entries) entry.value.schemaKey: entry.key,
+      };
 
   /// Entries sorted by schema key, for stable report output.
-  List<EnumEntry> get sortedBySchemaKey =>
-      entries.values.toList()
-        ..sort((a, b) => a.schemaKey.compareTo(b.schemaKey));
+  List<EnumEntry> get sortedBySchemaKey => entries.values.toList()
+    ..sort((a, b) => a.schemaKey.compareTo(b.schemaKey));
 }

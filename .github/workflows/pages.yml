@@ -1,5 +1,5 @@
 # Publishes the browser playground (example/web) to
-# https://ctrlaltdevelop.github.io/openapi_enum_patch/ when a pull request is
+# https://ctrlaltdev.me/openapi_enum_patch/ when a pull request is
 # merged into main.
 # Repo Settings → Pages → Source must be "GitHub Actions".
 

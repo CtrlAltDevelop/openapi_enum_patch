@@ -21,6 +21,7 @@ class SchemaPrep {
     this.tags = const {},
     this.renameSchemas = const {},
     this.hoistEnums = const {},
+    this.hoistParametersAndItems = false,
     this.jsonOnlyRequests = false,
     this.stripResponseEnvelopes = false,
     this.envelopeKeys = defaultEnvelopeKeys,
@@ -63,6 +64,10 @@ class SchemaPrep {
   /// `Enum0`, `Enum1`, … per occurrence. Every inline enum in scope whose
   /// values match is replaced by a `$ref` to a single named component.
   final Map<String, List<Object?>> hoistEnums;
+
+  /// Whether [hoistEnums] also replaces inline enums written on operation
+  /// parameters and on array items, not only on component properties.
+  final bool hoistParametersAndItems;
 
   /// Whether to drop the non-JSON twins of a request body that declares the
   /// same schema under several media types.
@@ -162,11 +167,11 @@ class SchemaPreps {
       tags: _stringSet(scheme, node['tags']),
       renameSchemas: _stringMap(scheme, node['rename_schemas']),
       hoistEnums: _valueListMap(scheme, node['hoist_enums']),
+      hoistParametersAndItems: node['hoist_parameters_and_items'] == true,
       jsonOnlyRequests: node['json_only_requests'] == true,
       stripResponseEnvelopes: node['strip_response_envelopes'] == true,
-      envelopeKeys: envelopeKeys.isEmpty
-          ? SchemaPrep.defaultEnvelopeKeys
-          : envelopeKeys,
+      envelopeKeys:
+          envelopeKeys.isEmpty ? SchemaPrep.defaultEnvelopeKeys : envelopeKeys,
       envelopeDataKey: node['envelope_data_key']?.toString() ?? 'data',
     );
   }
@@ -203,12 +208,12 @@ class SchemaPreps {
       for (final entry in node.entries)
         entry.key.toString(): switch (entry.value) {
           final List<Object?> values => [
-            for (final value in values)
-              value is YamlScalar ? value.value : value,
-          ],
+              for (final value in values)
+                value is YamlScalar ? value.value : value,
+            ],
           _ => throw SchemaPrepFormatException(
-            'Expected "$scheme.${entry.key}" to list the enum values.',
-          ),
+              'Expected "$scheme.${entry.key}" to list the enum values.',
+            ),
         },
     };
   }

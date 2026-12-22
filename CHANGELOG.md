@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.6.0
+
+- The minimum Dart SDK is now 3.4 (was 3.12).
+- **`init`** scaffolds override entries for unnamed enums; **`prune`** removes
+  stale names, keeping comments.
+- **`run`** chains the whole pipeline (`--generator`, `--no-reorganize`,
+  `--no-build`).
+- **`--scheme`** (`-s`) limits prepare, normalize, patch and audit.
+- **`--dry-run` / `--check`** now work with `reorganize`.
+- **`hoist_parameters_and_items: true`** hoists inline enums from parameters and
+  array items.
+- **`--serializer json_serializable`** (`JsonSerializableEnumEmitter`).
+- **`x-enum-deprecated`** emits `@Deprecated` members.
+- **`--format github`** prints GitHub Actions annotations.
+- Fixed: `reorganize` rewrites imports for any `output_directory`, not only
+  `generated/api_clients`.
+- Fixed: `reorganize` no longer renames identifiers that merely start with a
+  model name (`CrmUserService`). Behaviour change: only the type itself and
+  generator-derived names (`Mapper`, `CopyWith`, `FromJson`, …) are renamed.
+- Fixed: `patch` applies export-declared names to integer enum files that
+  already exist. Behaviour change: such files are now rewritten, and `--check`
+  reports them.
+- Fixed: `normalize` and `prepare` rewrite `discriminator.mapping`.
+- Fixed: renaming onto an existing, different component is now an error instead
+  of silently discarding one.
+- Dry-run diffs use about an eighth of the table memory.
+
 ## 1.5.0
 
 - **`--dry-run`** for `prepare`, `normalize` and `patch`: writes nothing and

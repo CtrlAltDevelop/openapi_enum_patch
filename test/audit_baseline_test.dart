@@ -63,11 +63,11 @@ void main() {
   group('CLI', () {
     late Directory root;
     Future<ProcessResult> run(List<String> args) => Process.run('dart', [
-      p.absolute('bin/openapi_enum_patch.dart'),
-      '--root',
-      root.path,
-      ...args,
-    ]);
+          p.absolute('bin/openapi_enum_patch.dart'),
+          '--root',
+          root.path,
+          ...args,
+        ]);
 
     setUp(() {
       root = Directory.systemTemp.createTempSync('oep_baseline_');

@@ -32,9 +32,8 @@ void main() {
   });
 
   test('predicts the generated class name and file stem', () {
-    final entry = _builder
-        .buildFromJson(_schema)
-        .bySchemaKey('CRM.Enums.AccountStatus');
+    final entry =
+        _builder.buildFromJson(_schema).bySchemaKey('CRM.Enums.AccountStatus');
 
     expect(entry, isNotNull);
     expect(entry!.className, 'CrmEnumsAccountStatus');

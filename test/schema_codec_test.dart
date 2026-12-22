@@ -108,12 +108,9 @@ void main() {
     });
 
     test('stringifies keys so YAML and JSON documents index alike', () {
-      final responses =
-          ((((_codec.decode(_yaml, source: 'schema.yaml')['paths']!
-                          as Map)['/api/account-types/']!
-                      as Map)['get']!
-                  as Map)['responses']!
-              as Map);
+      final responses = ((((_codec.decode(_yaml,
+              source: 'schema.yaml')['paths']! as Map)['/api/account-types/']!
+          as Map)['get']! as Map)['responses']! as Map);
 
       expect(responses.keys, ['200']);
       expect(responses.keys.first, isA<String>());

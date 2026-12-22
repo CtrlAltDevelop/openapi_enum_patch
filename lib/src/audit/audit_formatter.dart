@@ -63,9 +63,9 @@ class AuditFormatter {
   }
 
   String _label(AuditIssue issue) => switch (issue) {
-    AuditIssue.missingOverride => 'values',
-    AuditIssue.missingNames => 'unnamed',
-    AuditIssue.staleNames => 'unknown',
-    AuditIssue.duplicateNames => 'shared by',
-  };
+        AuditIssue.missingOverride => 'values',
+        AuditIssue.missingNames => 'unnamed',
+        AuditIssue.staleNames => 'unknown',
+        AuditIssue.duplicateNames => 'shared by',
+      };
 }

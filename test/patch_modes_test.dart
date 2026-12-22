@@ -4,8 +4,7 @@ import 'package:openapi_enum_patch/openapi_enum_patch.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-const _schema =
-    '{"info":{"version":"v1"},"paths":{},"components":{"schemas":{'
+const _schema = '{"info":{"version":"v1"},"paths":{},"components":{"schemas":{'
     '"Svc.Level":{"type":"integer","enum":[0,1]}}}}';
 
 const _overrides = EnumOverrides({
@@ -17,16 +16,16 @@ void main() {
   late EnumPatcher patcher;
 
   EnumPatcher build({EnumEmitter? emitter}) => EnumPatcher(
-    root: root.path,
-    emitter: emitter,
-    config: SwaggerParserConfig.parse('''
+        root: root.path,
+        emitter: emitter,
+        config: SwaggerParserConfig.parse('''
 swagger_parser:
   output_directory: lib/api
   schemes:
     - name: svc
       schema_path: schema.json
 '''),
-  );
+      );
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('oep_modes_');

@@ -2,12 +2,12 @@ import 'package:openapi_enum_patch/openapi_enum_patch.dart';
 import 'package:test/test.dart';
 
 EnumEntry _e(String key, List<Object> values, {bool int = true}) => EnumEntry(
-  schemaKey: key,
-  className: key,
-  fileStem: key.toLowerCase(),
-  values: values,
-  isIntegerEnum: int,
-);
+      schemaKey: key,
+      className: key,
+      fileStem: key.toLowerCase(),
+      values: values,
+      isIntegerEnum: int,
+    );
 
 void main() {
   test('groups enums that declare the same values in any order', () {
@@ -62,10 +62,10 @@ void main() {
 
 extension on EnumEntry {
   EnumEntry copyWithStem(String stem) => EnumEntry(
-    schemaKey: schemaKey,
-    className: className,
-    fileStem: stem,
-    values: values,
-    isIntegerEnum: isIntegerEnum,
-  );
+        schemaKey: schemaKey,
+        className: className,
+        fileStem: stem,
+        values: values,
+        isIntegerEnum: isIntegerEnum,
+      );
 }

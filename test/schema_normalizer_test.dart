@@ -104,10 +104,8 @@ void main() {
           'SocialService.InvestorStatus',
         ]),
       );
-      final ref =
-          ((schemas['SocialService.AccountData']! as Map)['properties']
-                  as Map)['status']
-              as Map;
+      final ref = ((schemas['SocialService.AccountData']! as Map)['properties']
+          as Map)['status'] as Map;
       expect(ref[r'$ref'], '#/components/schemas/SocialService.InvestorStatus');
     });
 

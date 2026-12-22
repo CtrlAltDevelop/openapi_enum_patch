@@ -9,9 +9,8 @@ const _schema = '''
 
 void main() {
   test('registry reads x-enum-descriptions zipped with the values', () {
-    final entry = const RegistryBuilder()
-        .buildFromJson(_schema)
-        .byStem('svc_level')!;
+    final entry =
+        const RegistryBuilder().buildFromJson(_schema).byStem('svc_level')!;
 
     expect(entry.schemaDescriptions, {
       0: 'Least urgent.\nSecond line.',
@@ -20,9 +19,8 @@ void main() {
   });
 
   test('emitter writes descriptions as doc comments above each member', () {
-    final entry = const RegistryBuilder()
-        .buildFromJson(_schema)
-        .byStem('svc_level')!;
+    final entry =
+        const RegistryBuilder().buildFromJson(_schema).byStem('svc_level')!;
 
     final source = const DartMappableEnumEmitter().emit(
       entry,

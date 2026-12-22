@@ -31,8 +31,8 @@ void main() {
   }
 
   ReorganizeResult run() => const ModelReorganizer(
-    groups: groups,
-  ).run(modelsDir: modelsDir, apiDir: apiDir, rewriteRoots: [libDir]);
+        groups: groups,
+      ).run(modelsDir: modelsDir, apiDir: apiDir, rewriteRoots: [libDir]);
 
   String read(String relative) =>
       File(p.join(modelsDir.path, relative)).readAsStringSync();

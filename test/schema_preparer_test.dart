@@ -217,8 +217,7 @@ void main() {
       expect(result.droppedRequestBodies, 2);
       final content =
           ((operationOf(doc, '/api/calculator/profit/')['requestBody']!
-                  as Map)['content']!
-              as Map);
+              as Map)['content']! as Map);
       expect(content.keys, ['application/json']);
     });
 
@@ -226,8 +225,7 @@ void main() {
       final doc = document();
       final content =
           ((operationOf(doc, '/api/calculator/profit/')['requestBody']!
-                  as Map)['content']!
-              as Map);
+              as Map)['content']! as Map);
       content['multipart/form-data'] = {
         'schema': {r'$ref': '#/components/schemas/ProfitOutput'},
       };
@@ -245,10 +243,8 @@ void main() {
       expect(result.strippedEnvelopes, 1);
       final schema =
           ((((operationOf(doc, '/api/calculator/profit/')['responses']!
-                          as Map)['200']!
-                      as Map)['content']!
-                  as Map)['application/json']!
-              as Map)['schema'];
+                  as Map)['200']! as Map)['content']!
+              as Map)['application/json']! as Map)['schema'];
       expect(schema, {r'$ref': '#/components/schemas/ProfitOutput'});
     });
 
@@ -256,11 +252,8 @@ void main() {
       final doc = document();
       final envelope =
           ((((operationOf(doc, '/api/calculator/profit/')['responses']!
-                              as Map)['200']!
-                          as Map)['content']!
-                      as Map)['application/json']!
-                  as Map)['schema']!
-              as Map;
+                  as Map)['200']! as Map)['content']!
+              as Map)['application/json']! as Map)['schema']! as Map;
       (envelope['properties']! as Map)['total_count'] = {'type': 'integer'};
 
       final result = const SchemaPreparer().prepare(doc, prep);
@@ -276,10 +269,8 @@ void main() {
       // The news component is hash-named too, but no Calculators route reaches
       // it, so it is left exactly as exported.
       expect(schemas, contains('d84ee9c27d3d444fb27df1dbeaa3184d'));
-      final newsSchema =
-          (((operationOf(doc, '/api/blog/news/')['responses']! as Map)['200']!
-                  as Map)['content']!
-              as Map)['application/json']!;
+      final newsSchema = (((operationOf(doc, '/api/blog/news/')['responses']!
+          as Map)['200']! as Map)['content']! as Map)['application/json']!;
       expect((newsSchema as Map)['schema'], contains('properties'));
     });
 

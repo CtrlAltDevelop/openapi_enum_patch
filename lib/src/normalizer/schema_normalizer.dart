@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import '../schema/ref_rewriter.dart';
+
 /// What a normalisation pass changed.
 @immutable
 class NormalizationResult {
@@ -44,7 +46,6 @@ class SchemaNormalizer {
 
   static final RegExp _versionDigits = RegExp(r'\d+(?:\.\d+)*');
   static final RegExp _prefixSeparators = RegExp(r'[_\s-]+');
-  static const String _refHead = '#/components/schemas/';
   static const String _versionTemplate = '{version}';
 
   /// Used when `info.version` carries no number.
@@ -120,10 +121,9 @@ class SchemaNormalizer {
       if (parameters is! List) continue;
       operation['parameters'] = parameters
           .where(
-            (parameter) =>
-                !(parameter is Map &&
-                    parameter['in'] == 'path' &&
-                    parameter['name'] == 'version'),
+            (parameter) => !(parameter is Map &&
+                parameter['in'] == 'path' &&
+                parameter['name'] == 'version'),
           )
           .toList();
     }
@@ -150,27 +150,9 @@ class SchemaNormalizer {
       for (final entry in schemas.entries) '$prefix.${entry.key}': entry.value,
     };
 
-    _rewriteRefs(document, prefix, originalNames);
+    rewriteSchemaRefs(document, {
+      for (final name in originalNames) name: '$prefix.$name',
+    });
     return originalNames.length;
-  }
-
-  void _rewriteRefs(Object? node, String prefix, Set<String> known) {
-    if (node is Map) {
-      for (final key in node.keys.toList()) {
-        final value = node[key];
-        if (key == r'$ref' && value is String && value.startsWith(_refHead)) {
-          final target = value.substring(_refHead.length);
-          if (known.contains(target)) {
-            node[key] = '$_refHead$prefix.$target';
-          }
-        } else {
-          _rewriteRefs(value, prefix, known);
-        }
-      }
-    } else if (node is List) {
-      for (final item in node) {
-        _rewriteRefs(item, prefix, known);
-      }
-    }
   }
 }

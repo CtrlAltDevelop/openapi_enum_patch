@@ -52,7 +52,8 @@ class RegistryBuilder {
     String content, {
     String? source,
     SchemaFormat? format,
-  }) => const SchemaCodec().decode(content, source: source, format: format);
+  }) =>
+      const SchemaCodec().decode(content, source: source, format: format);
 
   /// The namespace prefix of every component schema, as
   /// `file_prefix -> ClassPrefix` (`crm -> Crm`, `ai_analyst -> AiAnalyst`).
@@ -110,6 +111,7 @@ class RegistryBuilder {
           isIntegerEnum: _isIntegerEnum(schema, declared),
           schemaNames: _schemaNames(schema, declared),
           schemaDescriptions: _schemaDescriptions(schema, declared),
+          schemaDeprecations: _schemaDeprecations(schema, declared),
         ),
       );
     }
@@ -160,6 +162,26 @@ class RegistryBuilder {
     for (var i = 0; i < values.length && i < raw.length; i++) {
       final text = raw[i]?.toString().trim() ?? '';
       if (text.isNotEmpty) resolved[values[i]] = text;
+    }
+    return resolved;
+  }
+
+  /// `x-enum-deprecated` (or `x-enumDeprecated`) runs parallel to `enum`: `true`
+  /// or a message marks the value, anything else does not.
+  Map<Object, String> _schemaDeprecations(
+    Map<Object?, Object?> schema,
+    List<Object> values,
+  ) {
+    final raw = schema['x-enum-deprecated'] ?? schema['x-enumDeprecated'];
+    if (raw is! List) return const {};
+    final resolved = <Object, String>{};
+    for (var i = 0; i < values.length && i < raw.length; i++) {
+      final flag = raw[i];
+      if (flag == true) {
+        resolved[values[i]] = 'Deprecated by the API';
+      } else if (flag is String && flag.trim().isNotEmpty) {
+        resolved[values[i]] = flag.trim();
+      }
     }
     return resolved;
   }

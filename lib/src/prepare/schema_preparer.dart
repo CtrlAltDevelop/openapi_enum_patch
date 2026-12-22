@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../config/schema_prep_config.dart';
+import '../schema/ref_rewriter.dart';
 
 /// What a preparation pass changed.
 @immutable
@@ -14,11 +15,11 @@ class PreparationResult {
   });
 
   const PreparationResult.noop()
-    : renamedSchemas = 0,
-      hoistedEnums = 0,
-      droppedRequestBodies = 0,
-      strippedEnvelopes = 0,
-      unnamedSchemas = const [];
+      : renamedSchemas = 0,
+        hoistedEnums = 0,
+        droppedRequestBodies = 0,
+        strippedEnvelopes = 0,
+        unnamedSchemas = const [];
 
   /// Components given a real name.
   final int renamedSchemas;
@@ -102,18 +103,11 @@ class SchemaPreparer {
 
     return PreparationResult(
       renamedSchemas: renamed,
-      hoistedEnums: _hoistEnums(
-        _schemas(document),
-        rescoped,
-        prep.hoistEnums,
-        namespacePrefix,
-      ),
-      droppedRequestBodies: prep.jsonOnlyRequests
-          ? _jsonOnlyRequests(document, prep.tags)
-          : 0,
-      strippedEnvelopes: prep.stripResponseEnvelopes
-          ? _stripEnvelopes(document, prep)
-          : 0,
+      hoistedEnums: _hoistEnums(document, rescoped, prep, namespacePrefix),
+      droppedRequestBodies:
+          prep.jsonOnlyRequests ? _jsonOnlyRequests(document, prep.tags) : 0,
+      strippedEnvelopes:
+          prep.stripResponseEnvelopes ? _stripEnvelopes(document, prep) : 0,
       unnamedSchemas: [
         for (final name in rescoped)
           if (_hashName.hasMatch(_bareName(name, namespacePrefix))) name,
@@ -130,8 +124,8 @@ class SchemaPreparer {
 
   String _bareName(String name, String? prefix) =>
       prefix != null && name.startsWith('$prefix.')
-      ? name.substring(prefix.length + 1)
-      : name;
+          ? name.substring(prefix.length + 1)
+          : name;
 
   /// The components reachable from the operations carrying one of [tags],
   /// transitively. An empty [tags] puts every component in scope.
@@ -226,36 +220,57 @@ class SchemaPreparer {
       }
     }
     if (mapping.isEmpty) return 0;
+    _checkNothingDiscarded(schemas, mapping);
 
     // Rebuilt rather than mutated so the components keep their document order,
     // with each renamed entry sitting where the old one was.
     final renamed = <String, Object?>{};
     for (final entry in schemas.entries) {
       final name = mapping[entry.key] ?? entry.key;
+      if (name != entry.key && schemas.containsKey(name)) {
+        if (!mapping.containsKey(name)) continue;
+      }
       renamed.putIfAbsent(name, () => entry.value);
     }
     (document['components']! as Map)['schemas'] = renamed;
 
-    _rewriteRefs(document, mapping);
+    rewriteSchemaRefs(document, mapping);
     return mapping.length;
   }
 
-  void _rewriteRefs(Object? node, Map<String, String> mapping) {
-    if (node is Map) {
-      for (final key in node.keys.toList()) {
-        final value = node[key];
-        if (key == r'$ref' && value is String && value.startsWith(_refHead)) {
-          final target = mapping[value.substring(_refHead.length)];
-          if (target != null) node[key] = '$_refHead$target';
-        } else {
-          _rewriteRefs(value, mapping);
-        }
-      }
-    } else if (node is List) {
-      for (final item in node) {
-        _rewriteRefs(item, mapping);
-      }
+  /// Refuses a rename onto an existing, differently shaped component, which
+  /// would silently lose a definition. Entries sharing a new name collapse.
+  void _checkNothingDiscarded(
+    Map<String, Object?> schemas,
+    Map<String, String> mapping,
+  ) {
+    for (final entry in mapping.entries) {
+      final target = entry.value;
+      if (!schemas.containsKey(target) || mapping.containsKey(target)) continue;
+      final renamed = _shape(schemas[entry.key], mapping);
+      if (_sameSchema(renamed, _shape(schemas[target], mapping))) continue;
+      throw SchemaPrepFormatException(
+        'rename_schemas would rename "${entry.key}" onto the different '
+        'component "$target", discarding one of them.',
+      );
     }
+  }
+
+  /// [node] without its prose, with refs as they will read after renaming.
+  Object? _shape(Object? node, Map<String, String> mapping) {
+    if (node is List) {
+      return [for (final item in node) _shape(item, mapping)];
+    }
+    if (node is! Map) return node;
+    return {
+      for (final entry in node.entries)
+        if (!const {'title', 'description', 'example'}.contains(entry.key))
+          entry.key: entry.key == r'$ref' &&
+                  '${entry.value}'.startsWith(_refHead)
+              ? '$_refHead'
+                  '${mapping['${entry.value}'.substring(_refHead.length)] ?? '${entry.value}'.substring(_refHead.length)}'
+              : _shape(entry.value, mapping),
+    };
   }
 
   /// Replaces each inline enum in scope with a `$ref` to a named component.
@@ -263,45 +278,88 @@ class SchemaPreparer {
   /// The component is defined from the first occurrence found, so it keeps the
   /// exporter's own descriptions and extensions.
   int _hoistEnums(
-    Map<String, Object?> schemas,
+    Map<String, Object?> document,
     Set<String> scope,
-    Map<String, List<Object?>> hoists,
+    SchemaPrep prep,
     String? prefix,
   ) {
-    if (hoists.isEmpty || schemas.isEmpty) return 0;
+    final schemas = _schemas(document);
+    if (prep.hoistEnums.isEmpty || schemas.isEmpty) return 0;
 
+    final slots = _enumSlots(document, schemas, scope, prep);
     var hoisted = 0;
-    for (final hoist in hoists.entries) {
+    for (final hoist in prep.hoistEnums.entries) {
       final target = prefix == null ? hoist.key : '$prefix.${hoist.key}';
       final wanted = hoist.value.toSet();
       var definition = schemas[target];
 
-      for (final name in scope) {
-        final schema = schemas[name];
-        if (schema is! Map) continue;
-        final properties = schema['properties'];
-        if (properties is! Map) continue;
+      for (final (holder, key) in slots) {
+        final value = holder[key];
+        if (value is! Map) continue;
+        final values = value['enum'];
+        if (values is! List || values.toSet().length != wanted.length) continue;
+        if (!values.every(wanted.contains)) continue;
 
-        for (final property in properties.keys.toList()) {
-          final value = properties[property];
-          if (value is! Map) continue;
-          final values = value['enum'];
-          if (values is! List || values.toSet().length != wanted.length) {
-            continue;
-          }
-          if (!values.every(wanted.contains)) continue;
-
-          definition ??= Map<String, Object?>.from(
-            value.cast<String, Object?>(),
-          );
-          properties[property] = <String, Object?>{r'$ref': '$_refHead$target'};
-          hoisted++;
-        }
+        definition ??= Map<String, Object?>.from(value.cast<String, Object?>());
+        holder[key] = <String, Object?>{r'$ref': '$_refHead$target'};
+        hoisted++;
       }
 
       if (definition != null) schemas[target] = definition;
     }
     return hoisted;
+  }
+
+  /// Every place a schema an enum may be written inline on sits, as the map
+  /// holding it and its key there.
+  List<(Map<Object?, Object?>, Object?)> _enumSlots(
+    Map<String, Object?> document,
+    Map<String, Object?> schemas,
+    Set<String> scope,
+    SchemaPrep prep,
+  ) {
+    final slots = <(Map<Object?, Object?>, Object?)>[];
+    final deep = prep.hoistParametersAndItems;
+
+    void add(Map<Object?, Object?> holder, Object? key) {
+      slots.add((holder, key));
+      final value = holder[key];
+      if (deep && value is Map && value['items'] is Map) {
+        slots.add((value, 'items'));
+      }
+    }
+
+    for (final name in scope) {
+      final schema = schemas[name];
+      if (schema is! Map) continue;
+      if (deep && schema['items'] is Map) add(schema, 'items');
+      final properties = schema['properties'];
+      if (properties is! Map) continue;
+      for (final property in properties.keys) {
+        add(properties, property);
+      }
+    }
+
+    if (!deep) return slots;
+    final paths = document['paths'];
+    final operations = _operations(document, prep.tags).toSet();
+    final holders = [
+      ...operations,
+      // Parameters shared by every operation of a path sit on the path itself.
+      if (paths is Map)
+        for (final path in paths.values)
+          if (path is Map && path.values.any(operations.contains)) path,
+    ];
+    for (final holder in holders) {
+      final parameters = holder['parameters'];
+      if (parameters is! List) continue;
+      for (final parameter in parameters) {
+        if (parameter is Map && parameter['schema'] is Map) {
+          add(parameter, 'schema');
+        }
+      }
+    }
+    return slots;
   }
 
   /// Drops the media types that duplicate a request body's JSON schema.
