@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../config/schema_prep_config.dart';
+import '../schema/ref_rewriter.dart';
 
 /// What a preparation pass changed.
 @immutable
@@ -226,36 +227,57 @@ class SchemaPreparer {
       }
     }
     if (mapping.isEmpty) return 0;
+    _checkNothingDiscarded(schemas, mapping);
 
     // Rebuilt rather than mutated so the components keep their document order,
     // with each renamed entry sitting where the old one was.
     final renamed = <String, Object?>{};
     for (final entry in schemas.entries) {
       final name = mapping[entry.key] ?? entry.key;
+      if (name != entry.key && schemas.containsKey(name)) {
+        if (!mapping.containsKey(name)) continue;
+      }
       renamed.putIfAbsent(name, () => entry.value);
     }
     (document['components']! as Map)['schemas'] = renamed;
 
-    _rewriteRefs(document, mapping);
+    rewriteSchemaRefs(document, mapping);
     return mapping.length;
   }
 
-  void _rewriteRefs(Object? node, Map<String, String> mapping) {
-    if (node is Map) {
-      for (final key in node.keys.toList()) {
-        final value = node[key];
-        if (key == r'$ref' && value is String && value.startsWith(_refHead)) {
-          final target = mapping[value.substring(_refHead.length)];
-          if (target != null) node[key] = '$_refHead$target';
-        } else {
-          _rewriteRefs(value, mapping);
-        }
-      }
-    } else if (node is List) {
-      for (final item in node) {
-        _rewriteRefs(item, mapping);
-      }
+  /// Refuses a rename onto an existing, differently shaped component, which
+  /// would silently lose a definition. Entries sharing a new name collapse.
+  void _checkNothingDiscarded(
+    Map<String, Object?> schemas,
+    Map<String, String> mapping,
+  ) {
+    for (final entry in mapping.entries) {
+      final target = entry.value;
+      if (!schemas.containsKey(target) || mapping.containsKey(target)) continue;
+      final renamed = _shape(schemas[entry.key], mapping);
+      if (_sameSchema(renamed, _shape(schemas[target], mapping))) continue;
+      throw SchemaPrepFormatException(
+        'rename_schemas would rename "${entry.key}" onto the different '
+        'component "$target", discarding one of them.',
+      );
     }
+  }
+
+  /// [node] without its prose, with refs as they will read after renaming.
+  Object? _shape(Object? node, Map<String, String> mapping) {
+    if (node is List) {
+      return [for (final item in node) _shape(item, mapping)];
+    }
+    if (node is! Map) return node;
+    return {
+      for (final entry in node.entries)
+        if (!const {'title', 'description', 'example'}.contains(entry.key))
+          entry.key:
+              entry.key == r'$ref' && '${entry.value}'.startsWith(_refHead)
+              ? '$_refHead'
+                    '${mapping['${entry.value}'.substring(_refHead.length)] ?? '${entry.value}'.substring(_refHead.length)}'
+              : _shape(entry.value, mapping),
+    };
   }
 
   /// Replaces each inline enum in scope with a `$ref` to a named component.

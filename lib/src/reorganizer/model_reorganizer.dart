@@ -107,6 +107,26 @@ class ModelReorganizer {
     multiLine: true,
   );
 
+  /// An identifier without `$`, so generated `$FooCopyWith` still matches.
+  static final RegExp _identifier = RegExp(r'\b[A-Za-z_]\w*');
+
+  /// What dart_mappable, freezed and json_serializable append to a type name.
+  static const _derivedSuffixes = [
+    'Mapper',
+    'MapperBase',
+    'MapperExtension',
+    'Mappable',
+    'CopyWith',
+    'CopyWithImpl',
+    'Impl',
+    'ImplCopyWith',
+    'ImplCopyWithImpl',
+    'FromJson',
+    'ToJson',
+    'EnumMap',
+    'Extension',
+  ];
+
   static const _mapperExtension = '.mapper.dart';
   static const _dartExtension = '.dart';
 
@@ -128,7 +148,7 @@ class ModelReorganizer {
     final collisions = _dropCollisions(renames);
 
     _rewriteRelativeReferences(apiDir, modelsDir, moves);
-    _rewriteSources(rewriteRoots, moves, renames);
+    _rewriteSources(rewriteRoots, modelsDir, moves, renames);
 
     return ReorganizeResult(
       moved: moves.length,
@@ -287,22 +307,14 @@ class ModelReorganizer {
   /// application's own sources.
   void _rewriteSources(
     List<Directory> roots,
+    Directory modelsDir,
     Map<String, _Move> moves,
     Map<String, String> renames,
   ) {
     final uriPattern = RegExp(
-      '(generated/api_clients/models/)([A-Za-z0-9_]+)(\\.mapper)?\\.dart',
+      '(${RegExp.escape(_modelsUriTail(modelsDir))})'
+      '([A-Za-z0-9_]+)(\\.mapper)?\\.dart',
     );
-
-    // Matched as a prefix with no trailing boundary, so dart_mappable's
-    // derivatives (Mapper, Mappable, CopyWith, …) are stripped along with the
-    // base name. Longest-first stops a shorter name matching inside a longer.
-    RegExp? namePattern;
-    if (renames.isNotEmpty) {
-      final alternatives = renames.keys.toList()
-        ..sort((a, b) => b.length.compareTo(a.length));
-      namePattern = RegExp('\\b(${alternatives.map(RegExp.escape).join('|')})');
-    }
 
     for (final root in roots) {
       if (!root.existsSync()) continue;
@@ -316,16 +328,42 @@ class ModelReorganizer {
               '${match.group(3) ?? ''}$_dartExtension';
         });
 
-        if (namePattern != null) {
+        if (renames.isNotEmpty) {
           updated = updated.replaceAllMapped(
-            namePattern,
-            (match) => renames[match.group(1)]!,
+            _identifier,
+            (match) => _renamed(match[0]!, renames) ?? match[0]!,
           );
         }
 
         if (updated != original) file.writeAsStringSync(updated);
       }
     }
+  }
+
+  /// How import URIs name [modelsDir]: its path below `lib/`, or its last two
+  /// segments when it is not under `lib`.
+  String _modelsUriTail(Directory modelsDir) {
+    final parts = p.split(p.normalize(modelsDir.path));
+    final lib = parts.lastIndexOf('lib');
+    final start = lib >= 0 && lib < parts.length - 1
+        ? lib + 1
+        : (parts.length > 2 ? parts.length - 2 : 0);
+    return '${parts.sublist(start).join('/')}/';
+  }
+
+  /// The new name for [identifier]: a renamed type itself, or one of the
+  /// names a code generator derives from it. `null` for anything else, so a
+  /// hand-written `CrmUserService` survives the rename of `CrmUser`.
+  String? _renamed(String identifier, Map<String, String> renames) {
+    final exact = renames[identifier];
+    if (exact != null) return exact;
+    for (final suffix in _derivedSuffixes) {
+      if (!identifier.endsWith(suffix)) continue;
+      final base =
+          renames[identifier.substring(0, identifier.length - suffix.length)];
+      if (base != null) return '$base$suffix';
+    }
+    return null;
   }
 
   String _destination(Directory modelsDir, _Move move, String extension) =>

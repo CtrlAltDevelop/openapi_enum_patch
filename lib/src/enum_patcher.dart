@@ -323,6 +323,22 @@ class EnumPatcher {
       overridden[stem] = entry.value.describe();
     }
 
+    // Pass 3 — existing files take the names the export declares.
+    for (final entry in registry.entries.entries) {
+      final stem = entry.key;
+      if (entry.value.schemaNames.isEmpty || !entry.value.isIntegerEnum) {
+        continue;
+      }
+      if (generatedSet.contains(stem) || overridden.containsKey(stem)) continue;
+      final override = overrides.overrideFor(entry.value.schemaKey);
+      if (override.isNotEmpty) continue;
+      final file = File(p.join(modelsDir.path, '$stem.dart'));
+      if (!file.existsSync() || !_sameSerializer(entry.value, file)) continue;
+
+      _write(entry.value, override, dryRun, changes);
+      overridden[stem] = 'export names';
+    }
+
     return PatchResult(
       generated: generated,
       overridden: overridden,
@@ -342,6 +358,17 @@ class EnumPatcher {
       ),
     );
   }
+
+  /// Whether [file] carries the annotation this emitter writes, so a file
+  /// nobody asked to override is never switched to another serializer.
+  bool _sameSerializer(EnumEntry entry, File file) {
+    final annotation = _enumAnnotation.stringMatch(
+      _emitter.emit(entry, const EnumOverride()),
+    );
+    return annotation != null && file.readAsStringSync().contains(annotation);
+  }
+
+  static final RegExp _enumAnnotation = RegExp(r'@\w+Enum\b');
 
   void _write(
     EnumEntry entry,
