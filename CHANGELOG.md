@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Search engines: canonical URL, clearer title, description and introduction on the published web page.
+
 ## 1.6.0
 
 - The minimum Dart SDK is now 3.4 (was 3.12).
