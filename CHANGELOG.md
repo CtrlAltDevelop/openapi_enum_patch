@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1
+
+No change to the package's API or behaviour.
+
+- Search engines: canonical URL, clearer title, description and introduction on the published web page.
+- CI: updated the GitHub Actions versions used by the workflows.
+
 ## 1.6.0
 
 - The minimum Dart SDK is now 3.4 (was 3.12).
