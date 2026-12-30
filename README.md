@@ -19,7 +19,7 @@ what would be reported and generated, in your browser.
 [![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/openapi_enum_patch/main)](https://github.com/CtrlAltDevelop/openapi_enum_patch/commits/main)
 
 Prepare an OpenAPI export for code generation, give real names to the integer
-enums [`swagger_parser`][sp] generates from it, fill in the enum files it skips,
+enums [`swagger_parser`][sp] generates from it, annotate what it generates,
 and audit which enums still need naming.
 
 [sp]: https://pub.dev/packages/swagger_parser
@@ -30,7 +30,7 @@ OpenAPI carries **no member names for integer enums** — only the numbers. So a
 generated client ends up like this:
 
 ```dart
-if (account.status == CrmEnumsAccountStatus.value2) { … }
+if (account.status == CrmEnumsAccountStatus.field2) { … }
 ```
 
 There is no `swagger_parser` option for it. This package lets you supply the
@@ -49,13 +49,14 @@ otherwise silently rots as the API grows.
 ## Try it
 
 The [playground](https://ctrlaltdev.me/openapi_enum_patch/) runs the
-audit and the enum generator in your browser: paste a schema and an
+audit and the schema naming in your browser: paste a schema and an
 `enum_overrides.yaml` and see what would be reported and generated. Nothing is
 uploaded.
 
 ## Requirements
 
-Dart SDK `^3.4.0`. This is a
+`swagger_parser` 2.x (which needs Dart `^3.13.0`); upgrading from 1.x? See
+[MIGRATION.md](MIGRATION.md). The package itself needs Dart `^3.4.0`. This is a
 pure Dart CLI package, so it carries no Flutter SDK constraint and works from
 either a `dart` or a `flutter` project.
 
@@ -70,8 +71,8 @@ Or add it to `pubspec.yaml` yourself. It is a build-time tool, so it belongs in
 
 ```yaml
 dev_dependencies:
-  openapi_enum_patch: ">=1.4.0 <2.0.0"
-  swagger_parser: ">=1.44.1 <2.0.0"   # the generator this wraps
+  openapi_enum_patch: ^2.0.0
+  swagger_parser: ^2.5.1   # the generator this wraps
 ```
 
 then:
@@ -84,33 +85,35 @@ dart pub get      # or: flutter pub get
 
 ### The pipeline
 
-Generation is a fixed sequence: two of these commands run before
-`swagger_parser`, one after it, and one before `build_runner`.
+Generation is a fixed sequence: three of these commands run before
+`swagger_parser`, two after it, and then `build_runner`.
 
 ```bash
 dart run openapi_enum_patch prepare                      # 1. shape the exports
 dart run openapi_enum_patch normalize                    # 2. paths and names
-dart run swagger_parser                                  # 3. generate
-dart run openapi_enum_patch patch                        # 4. enums + audit
-dart run openapi_enum_patch reorganize                   # 5. group models
-dart run build_runner build --delete-conflicting-outputs  # 6. serializers
-dart format lib/generated                                # 7. optional
+dart run openapi_enum_patch name                         # 3. enum names
+dart run swagger_parser                                  # 4. generate
+dart run openapi_enum_patch patch                        # 5. annotate + audit
+dart run openapi_enum_patch reorganize                   # 6. group models
+dart run build_runner build                              # 7. serializers
+dart format lib/generated                                # 8. optional
 ```
 
 | # | Stage | What it does |
 | --- | --- | --- |
-| 1 | `prepare` | Applies the `schema_prep.yaml` passes to each export: names hash-named components, hoists repeated inline enums, keeps one request media type, points responses at their payload. Schemes with no entry pass straight through |
-| 2 | `normalize` | Substitutes `{version}` in path templates and qualifies bare schema names, so `include_paths` matches and services cannot collide |
-| 3 | `swagger_parser` | Generates the Retrofit clients and models |
-| 4 | `patch` | Writes the enum files the generator skipped, applies `enum_overrides.yaml`, prints the audit |
-| 5 | `reorganize` | Groups the flat models into per-namespace folders and strips the now-redundant prefix from their type names |
-| 6 | `build_runner` | `dart_mappable` / Retrofit codegen |
-| 7 | `dart format` | Neither generator formats what it writes, so without this every run rewrites the tree with different line breaks and buries the real change in whitespace |
+| 1 | `prepare` | Applies the `schema_prep.yaml` passes to each export: names hash-named components, hoists repeated inline enums, keeps one request media type, points responses at their payload. Inputs with no entry pass straight through |
+| 2 | `normalize` | Substitutes `{version}` in path templates and qualifies bare schema names, so path filters match and services cannot collide |
+| 3 | `name` | Writes the names from `enum_overrides.yaml` and the export into each schema as `x-enum-varnames`, which `swagger_parser` reads |
+| 4 | `swagger_parser` | Generates the clients and models |
+| 5 | `patch` | Adds per-value doc comments, `@Deprecated` and `unknown` members, prints the audit |
+| 6 | `reorganize` | Groups the models of each `models/` folder into per-namespace folders and strips the now-redundant prefix from their type names |
+| 7 | `build_runner` | Serializer / Retrofit codegen |
+| 8 | `dart format` | Keeps diffs to real changes |
 
 `audit` is the odd one out: it prints stage 4's report without writing anything,
 so it is safe to run any time — in CI with `--strict`, for instance.
 
-Stages 1, 2, 4 and 5 are all **idempotent**. Re-downloading a schema and
+Stages 1–3, 5 and 6 are all **idempotent**. Re-downloading a schema and
 re-running the whole pipeline is the normal way to work.
 
 ### As one script
@@ -146,17 +149,20 @@ dart run openapi_enum_patch prepare -c "$CONFIG" -o "$OVERRIDES" -p "$PREP"
 step "Normalizing {version} templates and schema names..."
 dart run openapi_enum_patch normalize -c "$CONFIG" -o "$OVERRIDES"
 
+step "Writing enum names into the schemas..."
+dart run openapi_enum_patch name -c "$CONFIG" -o "$OVERRIDES"
+
 step "Generating clients and models..."
 dart run swagger_parser -f "$CONFIG"
 
-step "Filling in skipped enums and applying overrides..."
+step "Annotating enums..."
 dart run openapi_enum_patch patch -c "$CONFIG" -o "$OVERRIDES"
 
 step "Reorganizing models into per-namespace folders..."
 dart run openapi_enum_patch reorganize -c "$CONFIG" -o "$OVERRIDES"
 
 step "Running build_runner (dart_mappable / Retrofit codegen)..."
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 
 # Neither swagger_parser nor build_runner formats what it writes, so without
 # this every run rewrites the whole tree with different line breaks and buries
@@ -167,29 +173,8 @@ dart format lib/generated
 step "Done."
 ```
 
-A run then reads like this — each stage says what it touched, and nothing else:
-
-```
-==> Preparing exports (names, inline enums, media types, envelopes)...
-  website_service: renamed 10 schemas, hoisted 3 inline enums, dropped 32 non-JSON request bodies, stripped 16 envelopes
-
-==> Normalizing {version} templates and schema names...
-  Normalized schema names → WebsiteService.* (108)
-
-==> Filling in skipped enums and applying overrides...
-  Generated (missing): crm_enums_account_status.dart
-  Overridden (names, +1 values): social_service_copy_trade_type.dart
-
-  ── Enum override audit ──────────────────────────────────────────
-  All generated integer enums are fully overridden.
-  ─────────────────────────────────────────────────────────────────
-
-==> Reorganizing models into per-namespace folders...
-  moved 367 models into 5 namespace folders; renamed 344 classes, kept 23 prefixed to avoid collisions
-```
-
-On a second run with nothing changed, stages 1 and 2 report `already prepared`
-and `Schemas already normalized.` and write nothing.
+On a second run with nothing changed, stages 1–3 report `already prepared`,
+`Schemas already normalized.` and `Enum names already in the schemas.`
 
 ### Where things live
 
@@ -199,7 +184,7 @@ dev_dependency:
 ```
 openapi/
 ├── swagger_parser.yaml    # the generator's config — routes, output dir, options
-├── enum_overrides.yaml    # enum member names            (used by patch/audit)
+├── enum_overrides.yaml    # enum member names            (used by name/patch/audit)
 ├── schema_prep.yaml       # per-export preparation passes (used by prepare)
 └── schemas/
     ├── crm_service.json
@@ -208,26 +193,27 @@ openapi/
 
 Point the commands at them with `-c`, `-o` and `-p`, or keep the defaults by
 running from the directory that holds them. All three paths are resolved
-relative to `--root`:
+relative to `--root` (paths *inside* `swagger_parser.yaml` are relative to its
+own folder, as for the generator):
 
 | Option | Default | Used by |
 | --- | --- | --- |
 | `-r, --root` | `.` | all — the project root the paths below are relative to |
 | `-c, --config` | `swagger_parser.yaml` | all |
-| `-o, --overrides` | `enum_overrides.yaml` | `patch`, `audit` |
+| `-o, --overrides` | `enum_overrides.yaml` | `name`, `patch`, `audit` |
 | `-p, --prep` | `schema_prep.yaml` | `prepare` |
 | `--strict` | off | `patch`, `audit` — exit non-zero when the audit is not clean |
 
 A missing `enum_overrides.yaml` or `schema_prep.yaml` is not an error: the
 commands that read them simply have nothing to do.
 
-The schema list, output directory and `use_flutter_compute` are read straight
+The schema list, output directories and naming rules are read straight
 out of your `swagger_parser.yaml`, so nothing is configured twice — adding a
 service to the generator adds it here too.
 
 ### In CI
 
-`audit` re-runs stage 4's report over the current output without writing
+`audit` re-runs stage 5's report over the current output without writing
 anything, and `--strict` turns it into a gate — it exits non-zero while any
 integer enum is unnamed:
 
@@ -275,12 +261,11 @@ dart run openapi_enum_patch normalize --check # works for prepare and normalize 
 dart run openapi_enum_patch patch --unknown-member unknown
 ```
 
-`--unknown-member` adds that member to every enum `patch` emits and sets
-`@MappableEnum(defaultValue: #unknown)`, so a value the schema does not know
-decodes to it instead of throwing. One enum can choose its own with
-`unknown: other` in its `enum_overrides.yaml` entry, which also turns the
-member on for that enum alone. Audit and `audit --strict` read the schemas
-in parallel.
+`--unknown-member` makes `patch` add that member to every generated enum, so a
+value the schema does not know decodes to it instead of throwing. One enum can
+choose its own with `unknown: other` in its `enum_overrides.yaml` entry, which
+also turns the member on for that enum alone. Such an enum has a nullable
+`value`.
 
 Pair it with a check that generation is reproducible — run the script and fail
 on a dirty tree:
@@ -295,7 +280,7 @@ git diff --exit-code -- lib/generated openapi
 ```bash
 dart run openapi_enum_patch init              # scaffold entries for unnamed enums
 dart run openapi_enum_patch prune --dry-run   # list stale names; drop --dry-run to remove
-dart run openapi_enum_patch patch --scheme crm # one scheme only (repeatable)
+dart run openapi_enum_patch patch --scheme crm # one input only (repeatable)
 dart run openapi_enum_patch run               # prepare → ... → build_runner
 dart run openapi_enum_patch reorganize --check # list the moves, exit 1 if any
 ```
@@ -306,8 +291,8 @@ prints the missing entries for you to merge. `prune` deletes only stale lines
 and keeps your comments; a flow mapping (`{0: a}`) is reported, not edited.
 `run` takes `--generator "<command>"`, `--no-reorganize` and `--no-build`.
 
-For `json_serializable` projects, `--serializer json_serializable` emits
-`@JsonEnum` files (`JsonSerializableEnumEmitter` in the library). In CI,
+The `plain`, `json_serializable`, `freezed` and `dart_mappable` serializers are
+all handled; nothing has to be configured. In CI,
 `--format github` prints findings as workflow annotations (`GithubFormatter`).
 `scaffoldOverrides` and `pruneStaleNames` are the library forms of `init` and
 `prune`, and `EnumPatcher(onlySchemes: ...)` of `--scheme`.
@@ -348,14 +333,15 @@ per schema.
 ### Name case, guesses and split overrides
 
 ```bash
-dart run openapi_enum_patch patch --name-case camel       # IN_PROGRESS -> inProgress
+dart run openapi_enum_patch name --name-case camel        # IN_PROGRESS -> inProgress
 dart run openapi_enum_patch init --suggest                # pre-fill guesses
-dart run openapi_enum_patch patch --merge-overrides crm_overrides.yaml
+dart run openapi_enum_patch name --merge-overrides crm_overrides.yaml
 ```
 
-`--name-case camel|snake` re-cases the names in the enum files `patch` writes,
-wherever they come from; a string enum file that `patch` has no other reason
-to write keeps its names. `init --suggest` fills the commented lines from short
+`--name-case camel|snake` re-cases the names `name` writes. The generator then
+camel-cases every name, so only the word splitting of `camel` shows in the
+generated code.
+`init --suggest` fills the commented lines from short
 export descriptions, or from a fully named enum with the same values.
 `--merge-overrides` (repeatable) layers more files over `--overrides`; later
 files win value by value. `--name-case` and `--merge-overrides` also apply to
@@ -365,7 +351,7 @@ In the library: `filterReport`, `AuditStats`, `EnumPatcher.stats`, `listEnums`,
 `diffEnums`, `applyNameCase`, `suggestNames`, `mergeOverrides`,
 `JunitAuditFormatter` and `GitlabFormatter`.
 
-A `swagger_parser.yaml` with a single top-level `schema_path` (no `schemes:`)
+A `swagger_parser.yaml` with a single top-level `schema_path` (no `inputs:`)
 works too. `normalize` leaves its component names unprefixed.
 
 ## Schema formats
@@ -376,10 +362,10 @@ mix the two:
 ```yaml
 swagger_parser:
   output_directory: lib/api_clients
-  schemes:
-    - name: crm
+  inputs:
+    crm:
       schema_path: api/crm.json
-    - name: website
+    website:
       schema_path: api/website.yaml    # .yaml and .yml work the same
 ```
 
@@ -414,20 +400,20 @@ enums:
       - 3
 ```
 
-Values without a name still generate as `valueN`. String enums never need an
-override — their member names come from the values.
+Values without a name generate as `field0`, `fieldMinus1`, … String enums never
+need an override — their member names come from the values.
 
-Every name is made into a legal identifier before it is emitted: characters
-Dart does not allow become `_` (`in progress` → `in_progress`), a leading digit
-gets a `$` in front of it (`2fa` → `$2fa`), and a reserved word gets one after
-it (`class` → `class$`). Two values asking for the same name are emitted as
-`name$1` and `name$2` and reported by the audit — a collision is a naming
-mistake to fix, not something to resolve silently.
+Names are turned into identifiers exactly as `swagger_parser` does it: words are
+camel-cased (`IN_PROGRESS` → `inProgress`), a leading digit gets `field` in
+front of it (`2fa` → `field2fa`), and a reserved name gets `2` after it
+(`class` → `class2`). Two values asking for the same name are emitted as `name`
+and `name2` and reported by the audit — a collision is a naming mistake to fix,
+not something to resolve silently.
 
 ### Names the export already carries
 
 An integer enum is only nameless because OpenAPI has nowhere to put the names.
-Most exporters keep them anyway, in one of three extensions, and `patch` reads
+Most exporters keep them anyway, in one of three extensions, and `name` reads
 all three — so an export that carries them needs no `enum_overrides.yaml` entry
 at all:
 
@@ -468,14 +454,14 @@ Every `patch` run ends with a coverage report:
 
 ```
   ── Enum override audit ──────────────────────────────────────────
-  MISSING OVERRIDE (2): integer enums generate as value0, value1, …
-    - CRM.Enums.BSCDepositStatus  (CrmEnumsBscDepositStatus)  values: [0, 1, 2]
+  MISSING OVERRIDE (2): integer enums generate as field0, field1, …
+    - CRM.Enums.BSCDepositStatus  (CrmEnumsBSCDepositStatus)  values: [0, 1, 2]
     - SocialService.InvestorStatus  (SocialServiceInvestorStatus)  values: [0, 1]
   MISSING NAMES (1): the names given do not cover every value
     - CRM.Enums.AccountStatus  (CrmEnumsAccountStatus)  unnamed: [3]
   STALE NAMES (1): override names a value absent from the schema
     - CRM.Enums.AccountStatus  (CrmEnumsAccountStatus)  unknown: [9]
-  DUPLICATE NAMES (1): two values share one member name, emitted as name$1, name$2
+  DUPLICATE NAMES (1): two values share one member name, emitted as name, name2
     - CRM.Enums.Tier  (CrmEnumsTier)  shared by "gold": [2, 5]
   4 enum(s) took their member names from the export itself; no override needed.
   ─────────────────────────────────────────────────────────────────
@@ -486,7 +472,7 @@ Every `patch` run ends with a coverage report:
 - **STALE NAMES** — names a value the schema dropped, usually after a refresh.
   Remove it, or move it to `extra` if the API still returns it.
 - **DUPLICATE NAMES** — two values resolved to one Dart member name, so they
-  were emitted as `gold$1` and `gold$2`. Rename one of them.
+  were emitted as `gold` and `gold2`. Rename one of them.
 
 Only enums actually generated for your project are considered, so unused schema
 enums stay quiet. Duplicate names are checked for string enums too, since a
@@ -503,7 +489,7 @@ habits, and only the ones you turn on, from a `schema_prep.yaml` beside your
 
 ```yaml
 schemas:
-  website_service:            # a scheme name from swagger_parser.yaml
+  website_service:            # an input id from swagger_parser.yaml
     tags: [Calculators]       # limit every pass to these operations
     rename_schemas:
       e36568fca95941d68bfb36b27ea0de7e: PipValueAdditionalInfo
@@ -557,7 +543,7 @@ Every pass is **idempotent**; a scheme with no entry is skipped entirely.
 
 **`{version}` path templates.** Some services export
 `/api/v{version}/Plan/List` with a required `version` path parameter. An
-`include_paths` filter written with a concrete version never matches the
+path filter written with a concrete version never matches the
 templated key, so the route is silently skipped — and if it did match,
 `{version}` would leak into every generated method signature. `normalize`
 substitutes the concrete version (read from `info.version`) and drops the
@@ -566,10 +552,10 @@ parameter.
 **Bare schema names.** Most services export fully-qualified component names
 (`IBService.AccountTypes.AccountTypeResult`), which become prefixed file names.
 Services that export bare names (`AccountData`) produce unprefixed files that
-collide with another service's models. `normalize` prepends `<SchemeName>.` to
+collide with another service's models. `normalize` prepends `<InputName>.` to
 every schema and rewrites all matching `$ref`s.
 
-> `replacement_rules` cannot do this: it applies to class definitions but not to
+> `replace_rules` cannot do this: it applies to class definitions but not to
 > `$ref`-resolved type names, so definitions and references would diverge and
 > imports would break.
 
@@ -577,8 +563,8 @@ Both passes are **idempotent** — re-downloading a schema and re-running is saf
 
 ## What `reorganize` fixes
 
-`swagger_parser` names every model after its full namespace and writes them all
-into one flat folder:
+`swagger_parser` names every model after its full namespace and writes them
+flat into each `models/` folder:
 
 ```
 models/crm_account_types_admin_dtos_account_type_feature_dto.dart
@@ -607,15 +593,9 @@ hard-coded. When two namespaces define the same type name, **both keep their
 prefix** — the files never collide because they are in different folders, but
 the types would, so stripping is skipped for exactly those.
 
-Run it after `patch` and before `build_runner`; the `.mapper.dart` parts move
+Run it after `patch` and before `build_runner`; `.mapper.dart`, `.g.dart` and
+`.freezed.dart` parts move
 with their source and are regenerated afterwards. Re-running is a no-op.
-
-## Why `patch` generates files at all
-
-`swagger_parser` only emits model files for schemas used in a request or
-response **body**. An enum used solely as a **query parameter** gets imported by
-the generated client but never written, which fails the build. `patch` detects
-those dangling imports and synthesises the file from the schema.
 
 ## Library API
 
@@ -626,6 +606,8 @@ final config = SwaggerParserConfig.parse(configYaml);
 final overrides = EnumOverrides.parse(overridesYaml);
 final patcher = EnumPatcher(root: '.', config: config);
 
+patcher.nameSchemas(overrides); // before swagger_parser
+// ... run swagger_parser ...
 final result = patcher.patch(overrides);
 print(const AuditFormatter().format(result.report));
 ```
@@ -636,10 +618,8 @@ print(const AuditFormatter().format(result.report));
 it. `packageVersion` is the published version, the same string `--version`
 prints.
 
-To target a serializer other than `dart_mappable`, implement `EnumEmitter` and
-pass it to `EnumPatcher`; the registry, override and audit machinery is
-unchanged. `RegistryBuilder`, `EnumAuditor` and `SchemaNormalizer` are all pure
-and usable on their own.
+`annotateEnum`, `nameEnums`, `RegistryBuilder`, `EnumAuditor` and
+`SchemaNormalizer` are all pure and usable on their own.
 
 `SchemaPreparer` is pure too, so a document can be prepared without touching
 the filesystem:
@@ -672,7 +652,7 @@ File('api/website.yaml').writeAsStringSync(
 ## Scope
 
 This package covers what is **general to any OpenAPI + `swagger_parser`
-project**: export preparation, enum naming, the audit, missing-file synthesis,
+project**: export preparation, enum naming, the audit,
 schema normalisation and the namespace reorganisation.
 
 Enums are indexed from **`components.schemas` entries that declare an `enum`**
