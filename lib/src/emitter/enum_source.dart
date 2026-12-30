@@ -6,11 +6,13 @@ const generatedHeader = '// coverage:ignore-file\n'
     '// ignore_for_file: type=lint, unused_import, '
     'invalid_annotation_target, unnecessary_import\n';
 
+final RegExp _lineBreak = RegExp(r'\r\n|\r|\n');
+
 /// Writes what the export says about [value] above its member.
 void writeMemberDocs(StringBuffer buffer, EnumEntry entry, Object value) {
   final description = entry.schemaDescriptions[value];
   if (description != null) {
-    for (final line in description.split('\n')) {
+    for (final line in description.split(_lineBreak)) {
       buffer.writeln(line.trim().isEmpty ? '  ///' : '  /// ${line.trim()}');
     }
   }

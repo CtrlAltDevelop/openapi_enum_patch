@@ -100,7 +100,7 @@ class SchemaNormalizer {
       if (!path.contains(_versionTemplate)) continue;
 
       final operations = paths.remove(key);
-      if (operations is Map) _dropVersionParameter(operations);
+      if (operations is Map) _dropVersionParameter(operations, document);
 
       final newKey = path.replaceAll(_versionTemplate, version);
       final existing = paths[newKey];
@@ -114,19 +114,36 @@ class SchemaNormalizer {
     return rewritten;
   }
 
-  void _dropVersionParameter(Map<Object?, Object?> operations) {
-    for (final operation in operations.values) {
-      if (operation is! Map) continue;
-      final parameters = operation['parameters'];
+  /// Drops the parameter from the path item itself and from each operation,
+  /// whether it is written inline or as a `$ref`.
+  void _dropVersionParameter(
+    Map<Object?, Object?> pathItem,
+    Map<String, Object?> document,
+  ) {
+    for (final holder in [pathItem, ...pathItem.values]) {
+      if (holder is! Map) continue;
+      final parameters = holder['parameters'];
       if (parameters is! List) continue;
-      operation['parameters'] = parameters
-          .where(
-            (parameter) => !(parameter is Map &&
-                parameter['in'] == 'path' &&
-                parameter['name'] == 'version'),
-          )
+      holder['parameters'] = parameters
+          .where((parameter) => !_isVersionParameter(parameter, document))
           .toList();
     }
+  }
+
+  bool _isVersionParameter(Object? parameter, Map<String, Object?> document) {
+    if (parameter is! Map) return false;
+    var target = parameter;
+    final ref = parameter[r'$ref'];
+    const head = '#/components/parameters/';
+    if (ref is String && ref.startsWith(head)) {
+      final components = document['components'];
+      final declared = components is Map ? components['parameters'] : null;
+      final found =
+          declared is Map ? declared[ref.substring(head.length)] : null;
+      if (found is! Map) return false;
+      target = found;
+    }
+    return target['in'] == 'path' && target['name'] == 'version';
   }
 
   /// Qualifies bare `components.schemas` names with `<prefix>.` and rewrites

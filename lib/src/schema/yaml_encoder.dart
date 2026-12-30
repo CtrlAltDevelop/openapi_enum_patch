@@ -120,7 +120,7 @@ class YamlEncoder {
   String _key(Object? key) {
     final text = key.toString();
     // A key must stay on one line, so a block scalar is never an option.
-    return text.contains('\n') ? _doubleQuoted(text) : _scalar(text);
+    return _scalar(text);
   }
 
   String _inline(Object? value) => switch (value) {
@@ -134,7 +134,12 @@ class YamlEncoder {
       };
 
   String _scalar(String value) {
-    if (value.contains('\n')) return _doubleQuoted(value);
+    // Only a double-quoted scalar can carry line breaks and control characters.
+    if (value.contains('\n') ||
+        value.contains('\r') ||
+        _control.hasMatch(value)) {
+      return _doubleQuoted(value);
+    }
     return _needsQuotes(value) ? _singleQuoted(value) : value;
   }
 
@@ -146,7 +151,6 @@ class YamlEncoder {
   bool _needsQuotes(String value) {
     if (value.isEmpty) return true;
     if (value.trim() != value) return true;
-    if (_control.hasMatch(value)) return true;
     if (value.contains('\t')) return true;
     if (_indicators.contains(value[0])) return true;
     if (value.contains(': ') || value.endsWith(':')) return true;
@@ -164,7 +168,11 @@ class YamlEncoder {
         .replaceAll('"', r'\"')
         .replaceAll('\n', r'\n')
         .replaceAll('\r', r'\r')
-        .replaceAll('\t', r'\t');
+        .replaceAll('\t', r'\t')
+        .replaceAllMapped(
+          _control,
+          (m) => '\\x${m[0]!.codeUnitAt(0).toRadixString(16).padLeft(2, '0')}',
+        );
     return '"$escaped"';
   }
 

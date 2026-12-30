@@ -19,7 +19,8 @@ class MarkdownAuditFormatter {
         final detail = finding.detail == null ? '' : '`${finding.detail}`: ';
         buffer.writeln(
           '| ${finding.issue.shortName} | `${finding.entry.schemaKey}` | '
-          '`${finding.entry.className}` | $detail${finding.values.join(', ')} |',
+          '`${finding.entry.className}` | '
+          '${_cell('$detail${finding.values.join(', ')}')} |',
         );
       }
       buffer.writeln();
@@ -51,4 +52,9 @@ class MarkdownAuditFormatter {
     }
     return buffer.toString();
   }
+
+  static final RegExp _lineBreaks = RegExp(r'[\r\n]+');
+
+  static String _cell(String text) =>
+      text.replaceAll('|', r'\|').replaceAll(_lineBreaks, ' ');
 }
