@@ -61,6 +61,14 @@ void main() {
     );
   });
 
+  test('strips the prefix from a primary constructor declaration', () {
+    writeModel('crm_account', 'class const CrmAccount({});');
+
+    run();
+
+    expect(read('crm/account.dart'), contains('class const Account({});'));
+  });
+
   test('routes enums into enums/ and drops the Enums segment', () {
     writeModel(
       'crm_enums_account_status',

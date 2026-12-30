@@ -10,14 +10,14 @@ void main() {
       );
     });
 
-    test('splits acronym boundaries the way swagger_parser does', () {
+    test('keeps acronyms the way swagger_parser 2 does', () {
       expect(
-        DartNaming.toClassName('AIAnalyst.Enums.Analysis.AnalysisModeType'),
-        'AiAnalystEnumsAnalysisAnalysisModeType',
+        DartNaming.toClassName('AIAnalyst.Enums.AnalysisModeType'),
+        'AIAnalystEnumsAnalysisModeType',
       );
       expect(
-        DartNaming.toClassName('IBService.AccountTypes.AccountTypeResult'),
-        'IbServiceAccountTypesAccountTypeResult',
+        DartNaming.toClassName('CRM.Enums.AccountStatus'),
+        'CrmEnumsAccountStatus',
       );
     });
 
@@ -48,57 +48,21 @@ void main() {
   });
 
   group('safeMemberName', () {
-    test('suffixes reserved words', () {
-      expect(DartNaming.safeMemberName('class'), r'class$');
-      expect(DartNaming.safeMemberName('in'), r'in$');
+    test('camel-cases the way the generator does', () {
+      expect(DartNaming.safeMemberName('IN_PROGRESS'), 'inProgress');
+      expect(DartNaming.safeMemberName('not-started'), 'notStarted');
+      expect(DartNaming.safeMemberName('  Active  '), 'active');
     });
 
-    test('suffixes names every enum already owns', () {
-      expect(DartNaming.safeMemberName('values'), r'values$');
-      expect(DartNaming.safeMemberName('index'), r'index$');
-      expect(DartNaming.safeMemberName('hashCode'), r'hashCode$');
-      expect(DartNaming.safeMemberName('toJson'), r'toJson$');
+    test('suffixes reserved names and the enum name', () {
+      expect(DartNaming.safeMemberName('class'), 'class2');
+      expect(DartNaming.safeMemberName('values'), 'values2');
+      expect(DartNaming.safeMemberName('Kind', enumName: 'kind'), 'kind2');
     });
 
-    test('leaves contextual keywords alone', () {
-      expect(DartNaming.safeMemberName('type'), 'type');
-      expect(DartNaming.safeMemberName('required'), 'required');
-    });
-
-    test('spells non-ASCII letters out so distinct names stay distinct', () {
-      expect(DartNaming.safeMemberName('Étoile'), 'u00c9toile');
-      expect(
-        DartNaming.safeMemberName('日本'),
-        isNot(DartNaming.safeMemberName('中国')),
-      );
-    });
-
-    test('leaves ordinary names alone', () {
-      expect(DartNaming.safeMemberName('fundamental'), 'fundamental');
-    });
-
-    test('replaces characters Dart does not allow in an identifier', () {
-      expect(DartNaming.safeMemberName('in progress'), 'in_progress');
-      expect(DartNaming.safeMemberName('not-started'), 'not_started');
-      expect(DartNaming.safeMemberName('a  --  b'), 'a_b');
-    });
-
-    test('keeps a leading digit out of the first position', () {
-      expect(DartNaming.safeMemberName('2fa'), r'$2fa');
-      expect(DartNaming.safeMemberName('3'), r'$3');
-    });
-
-    test('trims surrounding whitespace', () {
-      expect(DartNaming.safeMemberName('  active  '), 'active');
-    });
-
-    test('falls back to a placeholder for a name with nothing usable', () {
-      expect(DartNaming.safeMemberName('   '), r'$unnamed');
-      expect(DartNaming.safeMemberName(''), r'$unnamed');
-    });
-
-    test('keeps a dollar sign, which is a legal identifier character', () {
-      expect(DartNaming.safeMemberName(r'usd$'), r'usd$');
+    test('prefixes a leading digit or an empty name with field', () {
+      expect(DartNaming.safeMemberName('2fa'), 'field2fa');
+      expect(DartNaming.safeMemberName(''), 'field');
     });
   });
 }

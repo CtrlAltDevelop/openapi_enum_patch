@@ -53,7 +53,7 @@ void main() {
     );
     expect(
       listed.first.members.map((m) => '${m.name}:${m.source.name}'),
-      ['low:override', 'value1:value'],
+      ['low:override', 'field1:value'],
     );
     expect(listed[1].members.first.source, NameSource.export);
     expect(listed.first.toJson()['type'], 'int');
@@ -194,7 +194,7 @@ void main() {
       suggestions: suggestions,
     );
     expect(scaffold, contains('# 0: "off"'));
-    expect(scaffold, contains('# 8: value8'));
+    expect(scaffold, contains('# 8: field8'));
     expect(EnumOverrides.parse(scaffold).overrideFor('Twin').names, isEmpty);
   });
 
@@ -276,20 +276,20 @@ void main() {
     test('--name-case and --merge-overrides reach patch', () async {
       write('extra.yaml', 'enums:\n  Level:\n    names: {1: Very_High}\n');
       final result = await run(
-        ['patch', '--name-case', 'camel', '--merge-overrides', 'extra.yaml'],
+        ['name', '--name-case', 'camel', '--merge-overrides', 'extra.yaml'],
       );
       expect(result.exitCode, 0, reason: '${result.stderr}');
-      expect(read('lib/api/models/level.dart'), contains('veryLow'));
-      expect(read('lib/api/models/level.dart'), contains('veryHigh'));
+      expect(read('schema.json'), contains('veryLow'));
+      expect(read('schema.json'), contains('veryHigh'));
       expect(
-        (await run(['patch', '--merge-overrides', 'nope.yaml'])).exitCode,
+        (await run(['name', '--merge-overrides', 'nope.yaml'])).exitCode,
         1,
       );
     });
 
     test('init --suggest and nested --write-baseline', () async {
       final init = await run(['init', '--suggest', '--dry-run']);
-      expect(init.stdout, contains('# 1: value1'));
+      expect(init.stdout, contains('# 1: field1'));
       final baseline = await run(['audit', '--write-baseline', 'ci/b.json']);
       expect(baseline.exitCode, 0);
       expect(read('ci/b.json'), contains('findings'));

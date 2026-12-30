@@ -91,12 +91,6 @@ ArgParser buildArgParser() => ArgParser()
     valueHelp: 'name',
   )
   ..addOption(
-    'serializer',
-    allowed: ['dart_mappable', 'json_serializable'],
-    defaultsTo: 'dart_mappable',
-    help: 'For patch and run: which enum files to emit.',
-  )
-  ..addOption(
     'generator',
     help: 'For run: the generation command, split on spaces. Defaults to '
         '"dart run swagger_parser -f <config>".',
@@ -187,8 +181,11 @@ Commands:
               payload. Run FIRST, before normalize.
   normalize   Rewrite {version} path templates and qualify bare schema names.
               Run BEFORE swagger_parser.
-  patch       Generate skipped enum files, apply overrides, print the audit.
-              Run AFTER swagger_parser. (default)
+  name        Write the enum names (overrides and export) into the schemas
+              as x-enum-varnames. Run AFTER normalize, BEFORE swagger_parser.
+  patch       Add per-value docs, @Deprecated and unknown members to the
+              generated enums, print the audit. Run AFTER swagger_parser.
+              (default)
   audit       Print the audit only, changing nothing. With --strict it is a
               CI gate. Run any time.
   reorganize  Group flat models into per-namespace folders and strip the
@@ -196,7 +193,8 @@ Commands:
               BEFORE build_runner.
   init        Scaffold enum_overrides.yaml entries for the unnamed enums.
   prune       Remove names for values the schema no longer declares.
-  run         prepare, normalize, generate, patch, reorganize, build_runner.
+  run         prepare, normalize, name, generate, patch, reorganize,
+              build_runner.
   list        Show every enum, its members and where each name comes from.
   compare     Show enum values added or removed since the --against schema.
               With --check, fail when anything was removed.

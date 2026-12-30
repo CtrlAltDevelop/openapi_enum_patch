@@ -28,7 +28,7 @@ class EnumEntry {
   final List<Object> values;
 
   /// Integer enums carry no member names in OpenAPI, so they generate as
-  /// `value0`, `value1`, … and need naming from somewhere. String enums take
+  /// `field0`, `value1`, … and need naming from somewhere. String enums take
   /// their member names from the values themselves and never do.
   final bool isIntegerEnum;
 

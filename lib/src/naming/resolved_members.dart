@@ -2,16 +2,7 @@ import '../models/enum_entry.dart';
 import '../models/enum_override.dart';
 import '../naming/dart_naming.dart';
 
-/// Renders a Dart enum file for one [EnumEntry].
-///
-/// An interface so projects on a different serializer (json_serializable,
-/// freezed, hand-rolled) can plug in their own template without forking the
-/// registry, override and audit machinery.
-abstract interface class EnumEmitter {
-  String emit(EnumEntry entry, EnumOverride override);
-}
-
-/// The member names and values an emitter should render, after applying an
+/// The member names and values the generator will emit, after applying an
 /// override on top of the schema.
 class ResolvedMembers {
   const ResolvedMembers(this.members, {this.collisions = const {}});
@@ -20,7 +11,7 @@ class ResolvedMembers {
   /// values the override adds that the schema does not declare.
   ///
   /// Each value takes its name from the first source that has one — the
-  /// override, then the names the export declares, then the `valueN` fallback
+  /// override, then the names the export declares, then the `fieldN` fallback
   /// that made this package necessary.
   factory ResolvedMembers.resolve(EnumEntry entry, EnumOverride rawOverride) {
     final override = rawOverride.alignedTo(entry.values);
@@ -41,19 +32,15 @@ class ResolvedMembers {
       (valuesByName[member.name] ??= <Object>[]).add(member.value);
     }
 
-    // Pass 2 — two values asking for one identifier would not compile, so each
-    // of them is suffixed. Both are suffixed rather than just the later one, so
-    // neither reads as the legitimate owner of the name.
-    final taken = <String, int>{};
+    // Pass 2 — the generator suffixes a repeated identifier 2, 3, …
+    final used = <String>{};
     final members = <({String name, Object value})>[];
     for (final member in requested) {
-      if (valuesByName[member.name]!.length == 1) {
-        members.add(member);
-        continue;
+      var name = member.name;
+      for (var n = 2; !used.add(name); n++) {
+        name = '${member.name}$n';
       }
-      final ordinal = (taken[member.name] ?? 0) + 1;
-      taken[member.name] = ordinal;
-      members.add((name: '${member.name}\$$ordinal', value: member.value));
+      members.add((name: name, value: member.value));
     }
 
     return ResolvedMembers(
@@ -74,14 +61,17 @@ class ResolvedMembers {
       DartNaming.safeMemberName(
         override.names[value] ??
             entry.schemaNames[value] ??
-            (value is int ? 'value$value' : value.toString().toLowerCase()),
+            (value is num && value < 0
+                ? 'fieldMinus${value.abs()}'.replaceAll('.', 'Point')
+                : '$value'),
+        enumName: entry.className,
       );
 
   final List<({String name, Object value})> members;
 
   /// Identifiers that more than one value asked for, as `name -> values`.
   ///
-  /// Empty for a healthy enum. The audit reports these, because a `$1`/`$2`
+  /// Empty for a healthy enum. The audit reports these, because a suffixed
   /// pair in the output is a naming mistake made visible, not a fix.
   final Map<String, List<Object>> collisions;
 

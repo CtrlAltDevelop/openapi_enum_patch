@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../emitter/enum_emitter.dart';
+import '../naming/resolved_members.dart';
 import '../models/enum_entry.dart';
 import '../models/enum_override.dart';
 import '../naming/name_case.dart';
@@ -13,7 +13,7 @@ enum NameSource {
   /// The export's own vendor extension.
   export,
 
-  /// The value itself: `value0` for an integer, the text for a string.
+  /// The value itself: `field0` for an integer, the text for a string.
   value,
 }
 
