@@ -56,8 +56,8 @@ components:
       config: SwaggerParserConfig.parse('''
 swagger_parser:
   output_directory: lib/api
-  schemes:
-    - name: website
+  inputs:
+    website:
       schema_path: $schemaName
 '''),
     ),

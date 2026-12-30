@@ -56,46 +56,6 @@ void main() {
     );
   });
 
-  EnumPatcher patcher() => EnumPatcher(
-        root: root.path,
-        config: const SwaggerParserConfig(
-          outputDirectory: 'lib/api',
-          useFlutterCompute: false,
-          schemes: [SchemeConfig(name: 'svc', schemaPath: 'schema.json')],
-        ),
-      );
-
-  test('patch gives existing enum files the export-declared names', () {
-    write(
-      'schema.json',
-      '{"components":{"schemas":{"Svc.Level":{"type":"integer",'
-          '"enum":[0,1],"x-enum-varnames":["low","high"]}}}}',
-    );
-    final file = write(
-      'lib/api/models/svc_level.dart',
-      '@MappableEnum()\nenum SvcLevel { value0, value1 }\n',
-    );
-
-    final result = patcher().patch(const EnumOverrides.empty());
-
-    expect(file.readAsStringSync(), contains('  low,'));
-    expect(result.overridden, {'svc_level': 'export names'});
-  });
-
-  test('patch leaves an export-named enum of another serializer alone', () {
-    write(
-      'schema.json',
-      '{"components":{"schemas":{"Svc.Level":{"type":"integer",'
-          '"enum":[0],"x-enum-varnames":["low"]}}}}',
-    );
-    const content = '@JsonEnum()\nenum SvcLevel { value0 }\n';
-    final file = write('lib/api/models/svc_level.dart', content);
-
-    patcher().patch(const EnumOverrides.empty());
-
-    expect(file.readAsStringSync(), content);
-  });
-
   Map<String, Object?> polymorphic() => const SchemaCodec().decode('''
 {"components":{"schemas":{
   "Pet":{"oneOf":[{"\$ref":"#/components/schemas/Cat"}],

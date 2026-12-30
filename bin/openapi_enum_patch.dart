@@ -35,6 +35,7 @@ Future<void> main(List<String> arguments) async {
   if (!const {
     'prepare',
     'normalize',
+    'name',
     'patch',
     'audit',
     'reorganize',
@@ -66,7 +67,12 @@ Future<void> main(List<String> arguments) async {
 
   final SwaggerParserConfig config;
   try {
-    config = SwaggerParserConfig.parse(File(configPath).readAsStringSync());
+    config = SwaggerParserConfig.parse(
+      File(configPath).readAsStringSync(),
+      baseDirectory: p.posix.dirname(args.option('config')!) == '.'
+          ? ''
+          : p.dirname(args.option('config')!),
+    );
   } on FileSystemException {
     stderr.writeln('Error: config not found at $configPath');
     exitCode = 1;
@@ -96,15 +102,7 @@ Future<void> main(List<String> arguments) async {
     root: root,
     config: config,
     onlySchemes: schemes.isEmpty ? null : schemes,
-    emitter: args.option('serializer') == 'json_serializable'
-        ? JsonSerializableEnumEmitter(
-            useFlutterCompute: config.useFlutterCompute,
-            unknownMember: args.option('unknown-member'),
-          )
-        : DartMappableEnumEmitter(
-            useFlutterCompute: config.useFlutterCompute,
-            unknownMember: args.option('unknown-member'),
-          ),
+    unknownMember: args.option('unknown-member'),
   );
   final overridePaths = [
     args.option('overrides')!,
@@ -168,6 +166,8 @@ Future<void> main(List<String> arguments) async {
         );
       case 'normalize':
         needsChanges = _runNormalize(patcher, dryRun);
+      case 'name':
+        needsChanges = _runName(patcher, await inputs(), dryRun);
       case 'audit':
         _runAudit(patcher, await inputs(), args, root, format, minCoverage);
       case 'list':
@@ -258,12 +258,10 @@ bool _runPatch(
     registry: inputs.registry,
   );
   final result = PatchResult(
-    generated: patched.generated,
     overridden: patched.overridden,
     report: _filtered(patched.report, args),
     unknownOverrideKeys: patched.unknownOverrideKeys,
     shadowedOverrideKeys: patched.shadowedOverrideKeys,
-    unresolvedImports: patched.unresolvedImports,
     changes: patched.changes,
     dryRun: patched.dryRun,
   );
@@ -562,6 +560,7 @@ Future<void> _runPipeline(
   final prep = args.option('prep')!;
   _runPrepare(patcher, _loadPreps(p.join(root, prep)), prep, false);
   _runNormalize(patcher, false);
+  _runName(patcher, await inputs(), false);
 
   final generator = args.option('generator')?.trim().split(RegExp(r'\s+')) ??
       ['dart', 'run', 'swagger_parser', '-f', args.option('config')!];
@@ -594,6 +593,22 @@ Future<bool> _exec(List<String> command, String root) async {
   stderr.writeln('Error: "${command.join(' ')}" exited with $code.');
   exitCode = code;
   return false;
+}
+
+/// Returns whether any schema changed (or, in a dry run, would change).
+bool _runName(EnumPatcher patcher, _Inputs inputs, bool dryRun) {
+  final changed = patcher.nameSchemas(
+    inputs.overrides,
+    registry: inputs.registry,
+    dryRun: dryRun,
+  );
+  if (changed.isEmpty) {
+    stdout.writeln('  Enum names already in the schemas.');
+  }
+  for (final path in changed) {
+    stdout.writeln('  ${dryRun ? 'Would name' : 'Named'} enums in $path');
+  }
+  return changed.isNotEmpty;
 }
 
 SchemaPreps _loadPreps(String path) {
@@ -674,34 +689,22 @@ void _printPatch(PatchResult result, String overridesPath, String format) {
       'the same file as "${entry.value}", which overwrites it',
     );
   }
-  for (final stem in result.unresolvedImports) {
-    stderr.writeln(
-      '  WARNING: import "$stem" is missing and is not an enum in any schema',
-    );
-  }
   if (const {'sarif', 'github', 'gitlab', 'junit'}.contains(format)) {
     _printAudit(result.report, overridesPath, format);
     return;
   }
   final markdown = format == 'markdown';
-  final verb = result.dryRun ? 'Would generate' : 'Generated';
   final overrideVerb = result.dryRun ? 'Would override' : 'Overridden';
   if (markdown) {
     stdout
       ..writeln('## Enum patch${result.dryRun ? ' (dry run)' : ''}')
       ..writeln();
-    for (final stem in result.generated) {
-      stdout.writeln('- $verb `$stem.dart`');
-    }
     for (final entry in result.overridden.entries) {
       stdout.writeln('- $overrideVerb `${entry.key}.dart` (${entry.value})');
     }
     if (result.didNothing) stdout.writeln('Nothing to do.');
     stdout.writeln();
   } else {
-    for (final stem in result.generated) {
-      stdout.writeln('  $verb (missing): $stem.dart');
-    }
     for (final entry in result.overridden.entries) {
       stdout.writeln('  $overrideVerb (${entry.value}): ${entry.key}.dart');
     }

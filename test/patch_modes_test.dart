@@ -4,26 +4,25 @@ import 'package:openapi_enum_patch/openapi_enum_patch.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support.dart';
+
 const _schema = '{"info":{"version":"v1"},"paths":{},"components":{"schemas":{'
     '"Svc.Level":{"type":"integer","enum":[0,1]}}}}';
 
 const _overrides = EnumOverrides({
-  'Svc.Level': EnumOverride(names: {0: 'low', 1: 'high'}),
+  'Svc.Level': EnumOverride(unknown: 'unknown'),
 });
 
 void main() {
   late Directory root;
   late EnumPatcher patcher;
 
-  EnumPatcher build({EnumEmitter? emitter}) => EnumPatcher(
+  EnumPatcher build() => EnumPatcher(
         root: root.path,
-        emitter: emitter,
         config: SwaggerParserConfig.parse('''
 swagger_parser:
   output_directory: lib/api
-  schemes:
-    - name: svc
-      schema_path: schema.json
+  schema_path: schema.json
 '''),
       );
 
@@ -33,7 +32,7 @@ swagger_parser:
     Directory(p.join(root.path, 'lib/api/models')).createSync(recursive: true);
     File(
       p.join(root.path, 'lib/api/models/svc_level.dart'),
-    ).writeAsStringSync('// old\n');
+    ).writeAsStringSync(plainEnum('SvcLevel', {'field0': 0, 'field1': 1}));
     patcher = build();
   });
   tearDown(() => root.deleteSync(recursive: true));
@@ -42,9 +41,10 @@ swagger_parser:
     final result = patcher.patch(_overrides, dryRun: true);
 
     final file = File(p.join(root.path, 'lib/api/models/svc_level.dart'));
-    expect(file.readAsStringSync(), '// old\n');
+    expect(file.readAsStringSync(),
+        plainEnum('SvcLevel', {'field0': 0, 'field1': 1}));
     expect(result.dryRun, isTrue);
-    expect(result.changes.single.diff(), contains('+  low,'));
+    expect(result.changes.single.diff(), contains('+  unknown(null);'));
     expect(result.toJson()['dryRun'], true);
     expect(result.hasChanges, isTrue);
   });
@@ -68,7 +68,12 @@ swagger_parser:
         '{"info":{},"paths":{},"components":{"schemas":{"Level":{"enum":[0,1]}}}}',
       );
     final before = schema.readAsStringSync();
-    final results = patcher.normalizeSchemas(dryRun: true);
+    final results = EnumPatcher(
+      root: root.path,
+      config: SwaggerParserConfig.parse(
+        'inputs:\n  svc:\n    schema_path: schema.json\n',
+      ),
+    ).normalizeSchemas(dryRun: true);
 
     expect(results, isNotEmpty);
     expect(File(p.join(root.path, 'schema.json')).readAsStringSync(), before);
@@ -78,37 +83,5 @@ swagger_parser:
     final parallel = await patcher.buildRegistryParallel();
 
     expect(parallel.entries.keys, patcher.buildRegistry().entries.keys);
-  });
-
-  test('emits an unknown member and default value when asked', () {
-    final source = const DartMappableEnumEmitter(unknownMember: 'unknown').emit(
-      const EnumEntry(
-        schemaKey: 'S',
-        className: 'S',
-        fileStem: 's',
-        values: [0, 1],
-        isIntegerEnum: true,
-      ),
-      const EnumOverride(names: {0: 'a', 1: 'b'}),
-    );
-
-    expect(source, contains('@MappableEnum(defaultValue: #unknown)'));
-    expect(source, contains('  b,\n\n  unknown;'));
-  });
-
-  test('reuses an existing member of that name instead of adding one', () {
-    final source = const DartMappableEnumEmitter(unknownMember: 'unknown').emit(
-      const EnumEntry(
-        schemaKey: 'S',
-        className: 'S',
-        fileStem: 's',
-        values: [0, 1],
-        isIntegerEnum: true,
-      ),
-      const EnumOverride(names: {0: 'unknown', 1: 'b'}),
-    );
-
-    expect(source, contains('defaultValue: #unknown'));
-    expect('unknown'.allMatches(source).length, 2);
   });
 }

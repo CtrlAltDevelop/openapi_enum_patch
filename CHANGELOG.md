@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0 - 2026-12-30
+
+**Breaking:** works with `swagger_parser` 2.x only. See
+[MIGRATION.md](MIGRATION.md).
+
+- New `name` command (`EnumPatcher.nameSchemas`): enum names go into the schema
+  as `x-enum-varnames` before generation. `run` includes it.
+- `patch` no longer rewrites enum files; it adds per-value docs, `@Deprecated`
+  and `unknown` members to the generated ones (`annotateEnum`).
+- Reads the 2.x config (`inputs`, `generation`), with paths relative to the
+  config file.
+- Predicts 2.x names (`field0`, `AIStatus`, `inProgress`, `values2`).
+- `reorganize` handles the per-client `models/` folders, `.g.dart` and
+  `.freezed.dart` parts and primary constructors.
+- `freezed` and `plain` serializers are supported too.
+- Removed the enum emitters, `--serializer` and the synthesis of skipped enums.
+
 ## 1.7.0 - 2026-12-30
 
 Added:

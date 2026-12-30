@@ -19,6 +19,15 @@ class ReorganizeResult {
         collisionsKept = 0,
         plannedMoves = const {};
 
+  /// Both passes' counts together.
+  ReorganizeResult merge(ReorganizeResult other) => ReorganizeResult(
+        moved: moved + other.moved,
+        groups: {...groups, ...other.groups}.toList()..sort(),
+        renamed: renamed + other.renamed,
+        collisionsKept: collisionsKept + other.collisionsKept,
+        plannedMoves: {...plannedMoves, ...other.plannedMoves},
+      );
+
   /// Number of model files moved into a namespace folder.
   final int moved;
 
@@ -106,9 +115,11 @@ class ModelReorganizer {
     r"""(part\s+of|import|export|part)\s+'([^']+)'""",
   );
 
+  static final RegExp _enumDeclaration = RegExp(r'^enum ', multiLine: true);
+
   static final RegExp _declaration = RegExp(
     r'^\s*(?:@\w+(?:\([^)]*\))?\s*)*'
-    r'(?:final\s+|abstract\s+|sealed\s+|base\s+)*(?:class|enum|mixin)\s+(\w+)',
+    r'(?:final\s+|abstract\s+|sealed\s+|base\s+)*(?:class|enum|mixin)\s+(?:const\s+)?(\w+)',
     multiLine: true,
   );
 
@@ -133,6 +144,13 @@ class ModelReorganizer {
   ];
 
   static const _mapperExtension = '.mapper.dart';
+
+  /// The generated parts that travel with their model.
+  static const _partExtensions = [
+    _mapperExtension,
+    '.g.dart',
+    '.freezed.dart',
+  ];
   static const _dartExtension = '.dart';
 
   /// [modelsDir] is the flat `models/` directory, [apiDir] the generated tree
@@ -192,7 +210,7 @@ class ModelReorganizer {
       // no annotation.
       final source = File(p.join(modelsDir.path, '$stem$_dartExtension'));
       final isEnum = source.existsSync() &&
-          source.readAsStringSync().contains('@MappableEnum');
+          _enumDeclaration.hasMatch(source.readAsStringSync());
 
       final rest = stem == group ? stem : stem.substring(group.length + 1);
       final move = _Move(group: group, rest: rest, isEnum: isEnum);
@@ -218,7 +236,7 @@ class ModelReorganizer {
         p.dirname(_destination(modelsDir, entry.value, _dartExtension)),
       ).createSync(recursive: true);
 
-      for (final extension in const [_dartExtension, _mapperExtension]) {
+      for (final extension in const [_dartExtension, ..._partExtensions]) {
         final source = File(p.join(modelsDir.path, '${entry.key}$extension'));
         if (source.existsSync()) {
           source.renameSync(_destination(modelsDir, entry.value, extension));
@@ -304,9 +322,10 @@ class ModelReorganizer {
         final move = stem == null ? null : moves[stem];
         if (move == null) return match.group(0)!;
 
-        final extension = p.basename(reference).endsWith(_mapperExtension)
-            ? _mapperExtension
-            : _dartExtension;
+        final extension = _partExtensions.firstWhere(
+          p.basename(reference).endsWith,
+          orElse: () => _dartExtension,
+        );
         final relative = p.relative(
           _destination(modelsDir, move, extension),
           from: p.dirname(file.path),
@@ -328,7 +347,7 @@ class ModelReorganizer {
   ) {
     final uriPattern = RegExp(
       '(${RegExp.escape(_modelsUriTail(modelsDir))})'
-      '([A-Za-z0-9_]+)(\\.mapper)?\\.dart',
+      '([A-Za-z0-9_]+)(\\.mapper|\\.g|\\.freezed)?\\.dart',
     );
 
     final names = _withDerivedNames(renames);
@@ -386,8 +405,10 @@ class ModelReorganizer {
 
   /// The file stem, with `.mapper.dart` treated as a single extension.
   String? _stemOf(String fileName) {
-    if (fileName.endsWith(_mapperExtension)) {
-      return fileName.substring(0, fileName.length - _mapperExtension.length);
+    for (final extension in _partExtensions) {
+      if (fileName.endsWith(extension)) {
+        return fileName.substring(0, fileName.length - extension.length);
+      }
     }
     if (fileName.endsWith(_dartExtension)) {
       return fileName.substring(0, fileName.length - _dartExtension.length);

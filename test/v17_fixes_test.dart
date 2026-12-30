@@ -4,6 +4,8 @@ import 'package:openapi_enum_patch/openapi_enum_patch.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support.dart';
+
 EnumEntry _entry(Map<String, Object?> schema) => const RegistryBuilder().build([
       {
         'components': {
@@ -64,16 +66,18 @@ void main() {
       }),
       const EnumOverride(extra: [3, 3]),
     ).members;
-    expect(members.map((m) => m.name), ['value0', 'value3']);
+    expect(members.map((m) => m.name), ['field0', 'field3']);
   });
 
   test('a carriage return in a description stays inside the comment', () {
-    final source = const DartMappableEnumEmitter().emit(
-      _entry({
+    final source = annotateEnum(
+      'enum S {\n  field0(0);\n\n  const S(this.value);\n}\n',
+      className: 'S',
+      entry: _entry({
         'enum': [0],
         'x-enum-descriptions': ['one\rtwo'],
       }),
-      const EnumOverride(),
+      override: const EnumOverride(),
     );
     expect(source, contains('  /// one\n  /// two\n'));
   });
@@ -166,16 +170,21 @@ void main() {
     final patcher = EnumPatcher(
       root: root.path,
       config: const SwaggerParserConfig(
-        outputDirectory: 'out',
-        useFlutterCompute: false,
-        schemes: [SchemeConfig(name: 'a', schemaPath: 's.json')],
+        schemes: [
+          SchemeConfig(
+            name: 'a',
+            schemaPath: 's.json',
+            outputDirectory: 'out',
+          ),
+        ],
       ),
     );
     const overrides = EnumOverrides({
-      'S': EnumOverride(names: {0: 'off'}),
+      'S': EnumOverride(unknown: 'unknown'),
     });
     final file = File(p.join(root.path, 'out/models/s.dart'))
-      ..createSync(recursive: true);
+      ..createSync(recursive: true)
+      ..writeAsStringSync(plainEnum('S', {'field0': 0}));
     patcher.patch(overrides);
     final crlf = file.readAsStringSync().replaceAll('\n', '\r\n');
     file.writeAsStringSync(crlf);

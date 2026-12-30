@@ -4,6 +4,8 @@ import 'package:openapi_enum_patch/openapi_enum_patch.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support.dart';
+
 const _schema =
     '{"components":{"schemas":{"Svc.Level":{"type":"integer","enum":[0,1],'
     '"x-enum-varnames":["low","high"],"x-enum-deprecated":[false,"use low"],'
@@ -22,7 +24,7 @@ void main() {
   test('scaffold lists unnamed values, commented out so audit still fails', () {
     final yaml = scaffoldOverrides(_audit(const EnumOverrides.empty()));
 
-    expect(yaml, contains('# 0: value0'));
+    expect(yaml, contains('# 0: field0'));
     final parsed = EnumOverrides.parse(yaml);
     expect(parsed.bySchemaKey.keys, ['Svc.Kind']);
     expect(_audit(parsed).isClean, isFalse);
@@ -63,30 +65,16 @@ enums:
     });
   });
 
-  test('both emitters mark deprecated values', () {
-    for (final emitter in const <EnumEmitter>[
-      DartMappableEnumEmitter(),
-      JsonSerializableEnumEmitter(),
-    ]) {
-      final out = emitter.emit(_level(), const EnumOverride());
+  test('the annotator marks deprecated values only', () {
+    final out = annotateEnum(
+      plainEnum('SvcLevel', {'low': 0, 'high': 1}),
+      className: 'SvcLevel',
+      entry: _level(),
+      override: const EnumOverride(),
+    );
 
-      expect(out, contains("/// Highest\n  @Deprecated('use low')"));
-      expect('@Deprecated'.allMatches(out), hasLength(1));
-    }
-  });
-
-  test('json_serializable emitter emits values, unknown and helpers', () {
-    final out = const JsonSerializableEnumEmitter(
-      useFlutterCompute: true,
-      unknownMember: 'unknown',
-    ).emit(_level(), const EnumOverride(names: {0: 'json'}));
-
-    expect(out, contains('@JsonEnum()\nenum SvcLevel {'));
-    expect(out, contains('@JsonValue(0)\n  json\$(0),'));
-    expect(out, contains('@JsonValue(null)\n  unknown(null);'));
-    expect(out, contains('orElse: () => unknown'));
-    expect(out, contains("String toString() => '\$json';"));
-    expect(out, contains('json.map(SvcLevel.fromJson).toList();'));
+    expect('@Deprecated'.allMatches(out), hasLength(1));
+    expect(out, contains("@Deprecated('use low')"));
   });
 
   test('GitHub formatter escapes and is silent when clean', () {
@@ -148,10 +136,10 @@ enums:
       write('swagger_parser.yaml', '''
 swagger_parser:
   output_directory: lib/api
-  schemes:
-    - name: one
+  inputs:
+    one:
       schema_path: one.json
-    - name: two
+    two:
       schema_path: two.json
 ''');
       for (final (name, type) in [('one', 'One.Kind'), ('two', 'Two.Kind')]) {
@@ -160,7 +148,10 @@ swagger_parser:
           '{"paths":{},"components":{"schemas":'
               '{"$type":{"type":"integer","enum":[0]}}}}',
         );
-        write('lib/api/models/${name}_kind.dart', '// old\n');
+        write(
+          'lib/api/$name/models/${name}_kind.dart',
+          plainEnum(type.replaceAll('.', ''), {'field0': 0}),
+        );
       }
     });
     tearDown(() => root.deleteSync(recursive: true));
@@ -168,8 +159,8 @@ swagger_parser:
     test('--scheme limits patch and the audit', () async {
       write(
         'enum_overrides.yaml',
-        'enums:\n  One.Kind:\n    names:\n      0: a\n'
-            '  Two.Kind:\n    names:\n      0: b\n',
+        'enums:\n  One.Kind:\n    unknown: unknown\n    names:\n      0: a\n'
+            '  Two.Kind:\n    unknown: unknown\n    names:\n      0: b\n',
       );
 
       final result = await run(['patch', '--scheme', 'one', '--strict']);
@@ -177,12 +168,12 @@ swagger_parser:
       expect(result.exitCode, 0);
       expect(result.stderr, isEmpty);
       expect(
-        file('lib/api/models/one_kind.dart').readAsStringSync(),
-        contains('a;'),
+        file('lib/api/one/models/one_kind.dart').readAsStringSync(),
+        contains('unknown(null);'),
       );
       expect(
-        file('lib/api/models/two_kind.dart').readAsStringSync(),
-        '// old\n',
+        file('lib/api/two/models/two_kind.dart').readAsStringSync(),
+        isNot(contains('unknown(null);')),
       );
       expect((await run(['audit', '--scheme', 'nope'])).exitCode, 64);
     });
@@ -217,10 +208,10 @@ swagger_parser:
       final result = await run(['reorganize', '--check']);
 
       expect(result.exitCode, 1);
-      expect(result.stdout, contains('Would move one_kind -> one/kind'));
-      expect(file('lib/api/models/one_kind.dart').existsSync(), isTrue);
+      expect(result.stdout, contains('Would move one_kind -> one/enums/kind'));
+      expect(file('lib/api/one/models/one_kind.dart').existsSync(), isTrue);
       expect(
-        Directory(p.join(root.path, 'lib/api/models/one')).existsSync(),
+        Directory(p.join(root.path, 'lib/api/one/models/one')).existsSync(),
         isFalse,
       );
     });
@@ -233,7 +224,8 @@ swagger_parser:
         '--no-build',
       ]);
       expect(ok.exitCode, 0, reason: '${ok.stderr}');
-      expect(file('lib/api/models/one/kind.dart').existsSync(), isTrue);
+      expect(
+          file('lib/api/one/models/one/enums/kind.dart').existsSync(), isTrue);
 
       final failed = await run(['run', '--generator', 'dart nope.dart']);
       expect(failed.exitCode, isNot(0));

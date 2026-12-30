@@ -55,8 +55,8 @@ void main() {
     final root = Directory.systemTemp.createTempSync('oep_sarif_');
     addTearDown(() => root.deleteSync(recursive: true));
     File(p.join(root.path, 'swagger_parser.yaml')).writeAsStringSync(
-      'swagger_parser:\n  output_directory: lib/api\n  schemes:\n'
-      '    - name: svc\n      schema_path: schema.json\n',
+      'swagger_parser:\n  output_directory: lib/api\n'
+      '  schema_path: schema.json\n',
     );
     File(p.join(root.path, 'schema.json')).writeAsStringSync(
       '{"info":{},"paths":{},"components":{"schemas":{'
@@ -65,7 +65,7 @@ void main() {
     Directory(p.join(root.path, 'lib/api/models')).createSync(recursive: true);
     File(
       p.join(root.path, 'lib/api/models/svc_level.dart'),
-    ).writeAsStringSync('//\n');
+    ).writeAsStringSync('enum SvcLevel {\n');
 
     final result = await Process.run('dart', [
       p.absolute('bin/openapi_enum_patch.dart'),

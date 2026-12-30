@@ -2,13 +2,14 @@
 //
 // Imports `src/` files directly: the public barrel pulls in dart:io, which
 // does not exist on the web.
+import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:openapi_enum_patch/src/audit/audit_formatter.dart';
 import 'package:openapi_enum_patch/src/audit/audit_stats.dart';
 import 'package:openapi_enum_patch/src/audit/enum_audit.dart';
-import 'package:openapi_enum_patch/src/emitter/dart_mappable_enum_emitter.dart';
 import 'package:openapi_enum_patch/src/models/enum_override.dart';
+import 'package:openapi_enum_patch/src/naming/schema_namer.dart';
 import 'package:openapi_enum_patch/src/registry_builder.dart';
 
 const _sampleSchema = '''
@@ -72,9 +73,8 @@ void _render(String schemaSource, String overridesSource) {
   audit.className = '';
 
   try {
-    final registry = const RegistryBuilder().build([
-      const RegistryBuilder().decode(schemaSource),
-    ]);
+    final document = const RegistryBuilder().decode(schemaSource);
+    final registry = const RegistryBuilder().build([document]);
     final overrideSet = EnumOverrides.parse(overridesSource);
 
     final report =
@@ -84,13 +84,9 @@ void _render(String schemaSource, String overridesSource) {
     final stats = AuditStats.of(registry.all, overrideSet);
     audit.textContent = '$report\n  ${stats.describe()}';
 
-    const emitter = DartMappableEnumEmitter();
-    enums.textContent = registry.sortedBySchemaKey
-        .map(
-          (entry) => '// ${entry.schemaKey}\n'
-              '${emitter.emit(entry, overrideSet.overrideFor(entry.schemaKey).alignedTo(entry.values))}',
-        )
-        .join('\n');
+    // What swagger_parser gets to read.
+    nameEnums(document, registry: registry, overrides: overrideSet);
+    enums.textContent = const JsonEncoder.withIndent('  ').convert(document);
   } on Object catch (e) {
     audit.className = 'err';
     audit.textContent = e.toString();

@@ -8,7 +8,7 @@ import '../audit/enum_audit.dart';
 /// Every name is left commented out, so the audit keeps failing until someone
 /// writes a real one. With [header] false the `enums:` line is omitted, for
 /// pasting into an existing file. A name in [suggestions] (see
-/// `suggestNames`) replaces the `valueN` placeholder of its line.
+/// `suggestNames`) replaces the `fieldN` placeholder of its line.
 String scaffoldOverrides(
   AuditReport report, {
   bool header = true,
@@ -31,7 +31,7 @@ String scaffoldOverrides(
       final guess = suggestions[finding.entry.schemaKey]?[value];
       buffer.writeln(
         '      # ${jsonEncode(value)}: '
-        '${guess == null ? 'value$value' : jsonEncode(guess)}',
+        '${guess == null ? 'field$value' : jsonEncode(guess)}',
       );
     }
   }

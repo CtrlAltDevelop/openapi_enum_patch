@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../emitter/enum_emitter.dart';
+import '../naming/resolved_members.dart';
 import '../models/enum_entry.dart';
 import '../models/enum_override.dart';
 import 'duplicate_enums.dart';
@@ -8,7 +8,7 @@ import 'duplicate_enums.dart';
 /// The kind of problem an [AuditFinding] reports.
 enum AuditIssue {
   /// Nothing names this enum — neither the export nor an override — so it
-  /// generates as `value0`, `value1`, …
+  /// generates as `field0`, `value1`, …
   missingOverride,
 
   /// Names exist but do not cover every value.
@@ -31,7 +31,7 @@ enum AuditIssue {
   /// One line explaining why the issue matters.
   String get explanation => switch (this) {
         AuditIssue.missingOverride =>
-          'integer enums generate as value0, value1, …',
+          'integer enums generate as field0, field1, …',
         AuditIssue.missingNames => 'the names given do not cover every value',
         AuditIssue.staleNames =>
           'override names a value absent from the schema',

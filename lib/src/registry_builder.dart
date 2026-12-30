@@ -1,5 +1,7 @@
 import 'models/enum_entry.dart';
+import 'config/swagger_parser_config.dart';
 import 'naming/dart_naming.dart';
+import 'naming/schema_namer.dart';
 import 'schema/schema_codec.dart';
 
 /// Scans OpenAPI documents for enum schemas and predicts the Dart names
@@ -19,11 +21,17 @@ class RegistryBuilder {
   ///
   /// Later documents override earlier ones on a file-stem collision, matching
   /// the generator's own last-writer-wins behaviour.
-  EnumRegistry build(Iterable<Map<String, Object?>> documents) {
+  ///
+  /// [schemes], parallel to [documents], carries each one's naming settings.
+  EnumRegistry build(
+    Iterable<Map<String, Object?>> documents, {
+    List<SchemeConfig> schemes = const [],
+  }) {
     final entries = <String, EnumEntry>{};
     final shadowed = <String, String>{};
-    for (final document in documents) {
-      for (final entry in _entriesOf(document)) {
+    for (final (index, document) in documents.indexed) {
+      final scheme = index < schemes.length ? schemes[index] : null;
+      for (final entry in _entriesOf(document, scheme)) {
         final previous = entries[entry.fileStem];
         if (previous != null && previous.schemaKey != entry.schemaKey) {
           shadowed[previous.schemaKey] = entry.schemaKey;
@@ -84,7 +92,10 @@ class RegistryBuilder {
     return prefixes;
   }
 
-  List<EnumEntry> _entriesOf(Map<String, Object?> document) {
+  List<EnumEntry> _entriesOf(
+    Map<String, Object?> document,
+    SchemeConfig? scheme,
+  ) {
     final components = document['components'];
     if (components is! Map) return const [];
     final schemas = components['schemas'];
@@ -92,13 +103,17 @@ class RegistryBuilder {
 
     final entries = <EnumEntry>[];
     for (final entry in schemas.entries) {
-      final schema = entry.value;
-      if (schema is! Map) continue;
+      if (entry.value is! Map) continue;
+      final schema = exportedEnum(entry.value as Map);
       final values = schema['enum'];
       if (values is! List) continue;
 
       final schemaKey = entry.key.toString();
-      final className = DartNaming.toClassName(schemaKey);
+      final className = DartNaming.toClassName(
+        schemaKey,
+        preserveCasing: scheme?.preserveSchemaCasing ?? false,
+        rules: scheme?.modelRules ?? const [],
+      );
       final fileStem = DartNaming.toFileStem(className);
       // The parallel extension lists index the raw list, nulls included.
       final declared = values.whereType<Object>().toSet().toList(

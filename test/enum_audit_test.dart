@@ -276,7 +276,7 @@ void main() {
 
       expect(
         report.byIssue(AuditIssue.duplicateNames).single.detail,
-        'in_progress',
+        'inProgress',
       );
     });
 
