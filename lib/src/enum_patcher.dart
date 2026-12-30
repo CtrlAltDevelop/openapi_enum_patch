@@ -3,7 +3,9 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
+import 'audit/audit_stats.dart';
 import 'audit/enum_audit.dart';
+import 'audit/report_filter.dart';
 import 'config/schema_prep_config.dart';
 import 'config/swagger_parser_config.dart';
 import 'diff/line_diff.dart';
@@ -205,11 +207,13 @@ class EnumPatcher {
   }
 
   /// The namespace prefix `normalize` gives [scheme]'s components.
-  String _prefixFor(SchemeConfig scheme) => SchemaNormalizer.toNamespacePrefix(
-        scheme.name.isNotEmpty
-            ? scheme.name
-            : p.basenameWithoutExtension(scheme.schemaPath),
-      );
+  String? _prefixFor(SchemeConfig scheme) => !scheme.namespaced
+      ? null
+      : SchemaNormalizer.toNamespacePrefix(
+          scheme.name.isNotEmpty
+              ? scheme.name
+              : p.basenameWithoutExtension(scheme.schemaPath),
+        );
 
   /// Reads every configured schema and indexes the enums in them.
   EnumRegistry buildRegistry() => _registryBuilder.build(_documents());
@@ -417,19 +421,45 @@ class EnumPatcher {
     final file = File(p.join(modelsDir.path, '${entry.fileStem}.dart'));
     final before = file.existsSync() ? file.readAsStringSync() : null;
     final after = _emitter.emit(entry, override);
-    if (before != after) {
-      changes.add(
-        FileChange(
-          path: p.relative(file.path, from: root),
-          before: before,
-          after: after,
-        ),
-      );
-    }
+    // A checkout that converts line endings to CRLF is not a change, and an
+    // unchanged file is left alone so build_runner does not see it as touched.
+    if (before?.replaceAll('\r\n', '\n') == after) return;
+    changes.add(
+      FileChange(
+        path: p.relative(file.path, from: root),
+        before: before,
+        after: after,
+      ),
+    );
     if (dryRun) return;
     file
       ..createSync(recursive: true)
       ..writeAsStringSync(after);
+  }
+}
+
+/// Coverage figures for what an [EnumPatcher] would audit.
+extension EnumPatcherStats on EnumPatcher {
+  /// Name coverage of the generated enums, honouring
+  /// [EnumPatcher.onlySchemes]. [ignore] and [only] are the patterns of
+  /// [filterReport].
+  AuditStats stats(
+    EnumOverrides overrides, {
+    EnumRegistry? registry,
+    Iterable<String> ignore = const [],
+    Iterable<String> only = const [],
+  }) {
+    final generated =
+        _within(_selectedStems(), _scanner.generatedStems(modelsDir));
+    return AuditStats.of(
+      (registry ?? buildRegistry()).all.where(
+            (e) =>
+                generated.contains(e.fileStem) &&
+                (only.isEmpty || matchesSchemaKey(e.schemaKey, only)) &&
+                !matchesSchemaKey(e.schemaKey, ignore),
+          ),
+      overrides,
+    );
   }
 }
 

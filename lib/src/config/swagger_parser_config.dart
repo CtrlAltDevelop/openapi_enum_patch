@@ -4,13 +4,22 @@ import 'package:yaml/yaml.dart';
 /// One `schemes:` entry from a `swagger_parser.yaml`.
 @immutable
 class SchemeConfig {
-  const SchemeConfig({required this.name, required this.schemaPath});
+  const SchemeConfig({
+    required this.name,
+    required this.schemaPath,
+    this.namespaced = true,
+  });
 
   /// The scheme name, also the source of the namespace prefix.
   final String name;
 
   /// Path to the OpenAPI document, relative to the project root.
   final String schemaPath;
+
+  /// Whether `normalize` qualifies this schema's component names. A single
+  /// top-level `schema_path` has nothing to collide with, so its class names
+  /// stay as the export writes them.
+  final bool namespaced;
 }
 
 /// The subset of `swagger_parser.yaml` this package needs.
@@ -56,6 +65,18 @@ class SwaggerParserConfig {
           ),
         );
       }
+    }
+
+    // swagger_parser also accepts one schema written at the top level.
+    final single = root['schema_path']?.toString();
+    if (rawSchemes == null && single != null && single.isNotEmpty) {
+      schemes.add(
+        SchemeConfig(
+          name: root['name']?.toString() ?? '',
+          schemaPath: single,
+          namespaced: false,
+        ),
+      );
     }
 
     return SwaggerParserConfig(
