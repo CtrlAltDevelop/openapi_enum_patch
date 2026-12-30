@@ -331,6 +331,8 @@ class ModelReorganizer {
       '([A-Za-z0-9_]+)(\\.mapper)?\\.dart',
     );
 
+    final names = _withDerivedNames(renames);
+
     for (final root in roots) {
       if (!root.existsSync()) continue;
       for (final file in _dartFilesIn(root)) {
@@ -343,10 +345,10 @@ class ModelReorganizer {
               '${match.group(3) ?? ''}$_dartExtension';
         });
 
-        if (renames.isNotEmpty) {
+        if (names.isNotEmpty) {
           updated = updated.replaceAllMapped(
             _identifier,
-            (match) => _renamed(match[0]!, renames) ?? match[0]!,
+            (match) => names[match[0]!] ?? match[0]!,
           );
         }
 
@@ -366,19 +368,17 @@ class ModelReorganizer {
     return '${parts.sublist(start).join('/')}/';
   }
 
-  /// The new name for [identifier]: a renamed type itself, or one of the
-  /// names a code generator derives from it. `null` for anything else, so a
-  /// hand-written `CrmUserService` survives the rename of `CrmUser`.
-  String? _renamed(String identifier, Map<String, String> renames) {
-    final exact = renames[identifier];
-    if (exact != null) return exact;
+  /// [renames] plus the names a code generator derives from each type, so
+  /// each identifier in the sources costs one lookup. Only these are renamed:
+  /// a hand-written `CrmUserService` survives the rename of `CrmUser`.
+  Map<String, String> _withDerivedNames(Map<String, String> renames) {
+    final names = {...renames};
     for (final suffix in _derivedSuffixes) {
-      if (!identifier.endsWith(suffix)) continue;
-      final base =
-          renames[identifier.substring(0, identifier.length - suffix.length)];
-      if (base != null) return '$base$suffix';
+      for (final MapEntry(:key, :value) in renames.entries) {
+        names.putIfAbsent('$key$suffix', () => '$value$suffix');
+      }
     }
-    return null;
+    return names;
   }
 
   String _destination(Directory modelsDir, _Move move, String extension) =>
