@@ -312,6 +312,62 @@ For `json_serializable` projects, `--serializer json_serializable` emits
 `scaffoldOverrides` and `pruneStaleNames` are the library forms of `init` and
 `prune`, and `EnumPatcher(onlySchemes: ...)` of `--scheme`.
 
+### Gates, reports and coverage
+
+```bash
+dart run openapi_enum_patch audit --ignore "Legacy.*"      # leave enums out
+dart run openapi_enum_patch audit --only "CRM.*"           # report only these
+dart run openapi_enum_patch audit --fail-on staleNames     # fail on chosen issues
+dart run openapi_enum_patch audit --strict-keys            # fail on dead override keys
+dart run openapi_enum_patch audit --stats --min-coverage 80
+dart run openapi_enum_patch audit --format junit --output build/enums.xml
+dart run openapi_enum_patch audit --format gitlab --output gl-code-quality.json
+```
+
+`--ignore` and `--only` take schema keys where `*` matches anything, and repeat.
+They apply to `patch`, `audit`, `init`, `list` and `compare`.
+`--fail-on` takes `missingOverride`, `missingNames`, `staleNames` or
+`duplicateNames`. Coverage is the share of integer enum values that have a name.
+`--output` applies to `audit`, `list` and `compare`.
+
+### List and compare
+
+```bash
+dart run openapi_enum_patch list                  # every enum, member and source
+dart run openapi_enum_patch list --format json
+git show HEAD~1:openapi/crm.json > old.json
+dart run openapi_enum_patch compare --against old.json --check
+```
+
+`list` shows whether each name comes from your overrides, the export, or the
+value itself. `compare` lists the enum values added and removed since the older
+schema; with `--check` it exits 1 when a value or an enum was removed. Compare
+files in the same state (both normalized, or neither), and pass `--against` once
+per schema.
+
+### Name case, guesses and split overrides
+
+```bash
+dart run openapi_enum_patch patch --name-case camel       # IN_PROGRESS -> inProgress
+dart run openapi_enum_patch init --suggest                # pre-fill guesses
+dart run openapi_enum_patch patch --merge-overrides crm_overrides.yaml
+```
+
+`--name-case camel|snake` re-cases the names in the enum files `patch` writes,
+wherever they come from; a string enum file that `patch` has no other reason
+to write keeps its names. `init --suggest` fills the commented lines from short
+export descriptions, or from a fully named enum with the same values.
+`--merge-overrides` (repeatable) layers more files over `--overrides`; later
+files win value by value. `--name-case` and `--merge-overrides` also apply to
+`audit`, `list`, `init` and `run`.
+
+In the library: `filterReport`, `AuditStats`, `EnumPatcher.stats`, `listEnums`,
+`diffEnums`, `applyNameCase`, `suggestNames`, `mergeOverrides`,
+`JunitAuditFormatter` and `GitlabFormatter`.
+
+A `swagger_parser.yaml` with a single top-level `schema_path` (no `schemes:`)
+works too. `normalize` leaves its component names unprefixed.
+
 ## Schema formats
 
 Schemas may be **JSON or YAML** — every command reads both, and a project can

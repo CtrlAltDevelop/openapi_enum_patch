@@ -5,6 +5,7 @@
 import 'dart:js_interop';
 
 import 'package:openapi_enum_patch/src/audit/audit_formatter.dart';
+import 'package:openapi_enum_patch/src/audit/audit_stats.dart';
 import 'package:openapi_enum_patch/src/audit/enum_audit.dart';
 import 'package:openapi_enum_patch/src/emitter/dart_mappable_enum_emitter.dart';
 import 'package:openapi_enum_patch/src/models/enum_override.dart';
@@ -76,10 +77,12 @@ void _render(String schemaSource, String overridesSource) {
     ]);
     final overrideSet = EnumOverrides.parse(overridesSource);
 
-    audit.textContent =
+    final report =
         const AuditFormatter(overridesPath: 'enum_overrides.yaml').format(
       const EnumAuditor().audit(registry: registry, overrides: overrideSet),
     );
+    final stats = AuditStats.of(registry.all, overrideSet);
+    audit.textContent = '$report\n  ${stats.describe()}';
 
     const emitter = DartMappableEnumEmitter();
     enums.textContent = registry.sortedBySchemaKey

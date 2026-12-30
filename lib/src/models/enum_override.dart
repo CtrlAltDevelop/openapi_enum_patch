@@ -133,8 +133,10 @@ class EnumOverrides {
       );
     }
     return {
+      // An empty `0:` is a name not written yet, not the word "null".
       for (final entry in raw.entries)
-        _normalizeValue(entry.key): entry.value.toString(),
+        if (entry.value != null && '${entry.value}'.trim().isNotEmpty)
+          _normalizeValue(entry.key): entry.value.toString(),
     };
   }
 

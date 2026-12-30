@@ -100,7 +100,10 @@ class RegistryBuilder {
       final schemaKey = entry.key.toString();
       final className = DartNaming.toClassName(schemaKey);
       final fileStem = DartNaming.toFileStem(className);
-      final declared = values.whereType<Object>().toList(growable: false);
+      // The parallel extension lists index the raw list, nulls included.
+      final declared = values.whereType<Object>().toSet().toList(
+            growable: false,
+          );
 
       entries.add(
         EnumEntry(
@@ -109,9 +112,9 @@ class RegistryBuilder {
           fileStem: fileStem,
           values: declared,
           isIntegerEnum: _isIntegerEnum(schema, declared),
-          schemaNames: _schemaNames(schema, declared),
-          schemaDescriptions: _schemaDescriptions(schema, declared),
-          schemaDeprecations: _schemaDeprecations(schema, declared),
+          schemaNames: _schemaNames(schema, values, declared),
+          schemaDescriptions: _schemaDescriptions(schema, values),
+          schemaDeprecations: _schemaDeprecations(schema, values),
         ),
       );
     }
@@ -133,35 +136,51 @@ class RegistryBuilder {
   /// values it reaches instead of throwing the whole enum away.
   Map<Object, String> _schemaNames(
     Map<Object?, Object?> schema,
-    List<Object> values,
+    List<Object?> values,
+    List<Object> declared,
   ) {
     for (final key in _varNameKeys) {
       final names = schema[key];
       if (names is! List) continue;
+      final parallel = _parallel(values, names);
 
       final resolved = <Object, String>{};
-      for (var i = 0; i < values.length && i < names.length; i++) {
+      for (var i = 0; i < parallel.length && i < names.length; i++) {
+        final value = parallel[i];
         final name = names[i]?.toString().trim() ?? '';
-        if (name.isEmpty) continue;
-        resolved[values[i]] = name;
+        if (value == null || name.isEmpty) continue;
+        resolved[value] = name;
       }
       if (resolved.isNotEmpty) return resolved;
     }
-    return _msEnumNames(schema['x-ms-enum']);
+    return _msEnumNames(schema['x-ms-enum'], declared);
+  }
+
+  /// The values [list] runs parallel to. Some exporters leave the `null` of a
+  /// nullable enum out of their extension lists, which then are exactly as long
+  /// as the other values; anything else is read against `enum` as written.
+  List<Object?> _parallel(List<Object?> values, List<Object?> list) {
+    final nonNull = values.whereType<Object>().toList(growable: false);
+    // With a repeated value as well the lengths are ambiguous.
+    final omitted = list.length == nonNull.length &&
+        nonNull.toSet().length == nonNull.length;
+    return omitted ? nonNull : values;
   }
 
   /// `x-enum-descriptions` (or `x-enumDescriptions`) runs parallel to `enum`,
   /// like the name lists; surplus on either side is ignored.
   Map<Object, String> _schemaDescriptions(
     Map<Object?, Object?> schema,
-    List<Object> values,
+    List<Object?> values,
   ) {
     final raw = schema['x-enum-descriptions'] ?? schema['x-enumDescriptions'];
     if (raw is! List) return const {};
+    final parallel = _parallel(values, raw);
     final resolved = <Object, String>{};
-    for (var i = 0; i < values.length && i < raw.length; i++) {
+    for (var i = 0; i < parallel.length && i < raw.length; i++) {
+      final value = parallel[i];
       final text = raw[i]?.toString().trim() ?? '';
-      if (text.isNotEmpty) resolved[values[i]] = text;
+      if (value != null && text.isNotEmpty) resolved[value] = text;
     }
     return resolved;
   }
@@ -170,17 +189,20 @@ class RegistryBuilder {
   /// or a message marks the value, anything else does not.
   Map<Object, String> _schemaDeprecations(
     Map<Object?, Object?> schema,
-    List<Object> values,
+    List<Object?> values,
   ) {
     final raw = schema['x-enum-deprecated'] ?? schema['x-enumDeprecated'];
     if (raw is! List) return const {};
+    final parallel = _parallel(values, raw);
     final resolved = <Object, String>{};
-    for (var i = 0; i < values.length && i < raw.length; i++) {
+    for (var i = 0; i < parallel.length && i < raw.length; i++) {
+      final value = parallel[i];
       final flag = raw[i];
+      if (value == null) continue;
       if (flag == true) {
-        resolved[values[i]] = 'Deprecated by the API';
+        resolved[value] = 'Deprecated by the API';
       } else if (flag is String && flag.trim().isNotEmpty) {
-        resolved[values[i]] = flag.trim();
+        resolved[value] = flag.trim();
       }
     }
     return resolved;
@@ -188,18 +210,19 @@ class RegistryBuilder {
 
   /// `x-ms-enum` pairs each name with its value explicitly, so declaration
   /// order does not matter here.
-  Map<Object, String> _msEnumNames(Object? node) {
+  Map<Object, String> _msEnumNames(Object? node, List<Object> declared) {
     if (node is! Map) return const {};
     final entries = node['values'];
     if (entries is! List) return const {};
 
+    final byText = {for (final value in declared) '$value': value};
     final resolved = <Object, String>{};
     for (final entry in entries) {
       if (entry is! Map) continue;
       final value = entry['value'];
       final name = entry['name']?.toString().trim() ?? '';
       if (value == null || name.isEmpty) continue;
-      resolved[value] = name;
+      resolved[byText['$value'] ?? value] = name;
     }
     return resolved;
   }

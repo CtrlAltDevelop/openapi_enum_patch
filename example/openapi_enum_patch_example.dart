@@ -31,7 +31,17 @@ void main(List<String> arguments) {
     '$selfNaming already named by the export.',
   );
 
-  final report = patcher.patchDryRunReport(overrides);
+  // How much is named, and a guess for some of what is not.
+  stdout.writeln(patcher.stats(overrides).describe());
+
+  // `Legacy.*` stands for schemas nobody intends to name.
+  final report = filterReport(
+    patcher.patchDryRunReport(overrides),
+    ignore: ['Legacy.*'],
+  );
+  stdout.write(
+    scaffoldOverrides(report, suggestions: suggestNames(registry, overrides)),
+  );
   stdout.write(
     const AuditFormatter(
       overridesPath: 'swagger_tools/enum_overrides.yaml',

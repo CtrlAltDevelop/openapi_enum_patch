@@ -5,8 +5,10 @@ import 'package:args/args.dart';
 import 'package:openapi_enum_patch/openapi_enum_patch.dart';
 import 'package:path/path.dart' as p;
 
+import 'src/arg_parser.dart';
+
 Future<void> main(List<String> arguments) async {
-  final parser = _buildArgParser();
+  final parser = buildArgParser();
 
   final ArgResults args;
   try {
@@ -15,13 +17,13 @@ Future<void> main(List<String> arguments) async {
     stderr
       ..writeln(e.message)
       ..writeln()
-      ..writeln(_usage(parser));
+      ..writeln(usage(parser));
     exitCode = 64; // EX_USAGE
     return;
   }
 
   if (args.flag('help')) {
-    stdout.writeln(_usage(parser));
+    stdout.writeln(usage(parser));
     return;
   }
   if (args.flag('version')) {
@@ -39,11 +41,13 @@ Future<void> main(List<String> arguments) async {
     'init',
     'prune',
     'run',
+    'list',
+    'compare',
   }.contains(command)) {
     stderr
       ..writeln('Unknown command "$command".')
       ..writeln()
-      ..writeln(_usage(parser));
+      ..writeln(usage(parser));
     exitCode = 64;
     return;
   }
@@ -102,6 +106,53 @@ Future<void> main(List<String> arguments) async {
             unknownMember: args.option('unknown-member'),
           ),
   );
+  final overridePaths = [
+    args.option('overrides')!,
+    ...args.multiOption('merge-overrides'),
+  ];
+  final nameCase = args.option('name-case') == null
+      ? null
+      : NameCase.values.byName(args.option('name-case')!);
+  final minCoverageText = args.option('min-coverage');
+  final minCoverage =
+      minCoverageText == null ? null : double.tryParse(minCoverageText);
+  if (minCoverageText != null &&
+      !(minCoverage != null && minCoverage >= 0 && minCoverage <= 100)) {
+    stderr.writeln('--min-coverage takes a number from 0 to 100.');
+    exitCode = 64;
+    return;
+  }
+  if (command == 'compare' && args.multiOption('against').isEmpty) {
+    stderr.writeln('compare needs --against <older schema>.');
+    exitCode = 64;
+    return;
+  }
+
+  EnumOverrides readOverrides(int index) {
+    final path = p.join(root, overridePaths[index]);
+    try {
+      // Only the main file is optional; a mistyped merge path is an error.
+      return index == 0
+          ? _loadOverrides(path)
+          : EnumOverrides.parse(File(path).readAsStringSync());
+    } on EnumOverrideFormatException catch (e) {
+      throw FormatException(
+        'could not read ${overridePaths[index]} — ${e.message}',
+      );
+    }
+  }
+
+  /// The registry and merged overrides, in the requested name case.
+  Future<_Inputs> inputs({bool recase = true}) async {
+    final registry = await patcher.buildRegistryParallel();
+    final overrides = mergeOverrides([
+      for (var i = 0; i < overridePaths.length; i++) readOverrides(i),
+    ]);
+    return nameCase == null || !recase
+        ? (registry: registry, overrides: overrides)
+        : applyNameCase(registry, overrides, nameCase);
+  }
+
   var needsChanges = false;
 
   // Each command loads only the config it reads, so a typo in the overrides
@@ -118,32 +169,41 @@ Future<void> main(List<String> arguments) async {
       case 'normalize':
         needsChanges = _runNormalize(patcher, dryRun);
       case 'audit':
-        var report = patcher.patchDryRunReport(
-          _loadOverrides(p.join(root, args.option('overrides')!)),
-          registry: await patcher.buildRegistryParallel(),
+        _runAudit(patcher, await inputs(), args, root, format, minCoverage);
+      case 'list':
+        _runList(
+          patcher,
+          await inputs(recase: false),
+          nameCase,
+          args,
+          root,
+          format,
         );
-        final writePath = args.option('write-baseline');
-        if (writePath != null) {
-          File(
-            p.join(root, writePath),
-          ).writeAsStringSync(AuditBaseline.fromReport(report).toJsonString());
-          stdout.writeln('  Wrote baseline to $writePath');
-          return;
+      case 'compare':
+        final breaking = _runCompare(patcher, args, root, format);
+        // Not a "would change files" check, so it reports for itself.
+        if (check && breaking) {
+          stderr.writeln('Check failed: enum values were removed.');
+          exitCode = 1;
         }
-        final baselinePath = args.option('baseline');
-        if (baselinePath != null) {
-          report = AuditBaseline.parse(
-            File(p.join(root, baselinePath)).readAsStringSync(),
-          ).newFindingsOf(report);
-        }
-        _printAudit(report, args.option('overrides')!, format);
-        if (args.flag('strict') && !report.isClean) exitCode = 1;
       case 'reorganize':
         needsChanges = _runReorganize(patcher, dryRun);
       case 'patch':
-        needsChanges = await _runPatch(patcher, args, root, format, dryRun);
+        needsChanges = _runPatch(
+          patcher,
+          await inputs(),
+          args,
+          format,
+          dryRun,
+        );
       case 'init':
-        await _runInit(patcher, root, args.option('overrides')!, dryRun);
+        _runInit(
+          patcher,
+          await inputs(),
+          args,
+          root,
+          dryRun,
+        );
       case 'prune':
         needsChanges = await _runPrune(
           patcher,
@@ -152,7 +212,7 @@ Future<void> main(List<String> arguments) async {
           dryRun,
         );
       case 'run':
-        await _runPipeline(patcher, args, root, format);
+        await _runPipeline(patcher, inputs, args, root, format);
     }
     if (check && needsChanges) {
       stderr.writeln('Check failed: $command would change files.');
@@ -183,21 +243,227 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-Future<bool> _runPatch(
+typedef _Inputs = ({EnumRegistry registry, EnumOverrides overrides});
+
+bool _runPatch(
+  EnumPatcher patcher,
+  _Inputs inputs,
+  ArgResults args,
+  String format,
+  bool dryRun,
+) {
+  final patched = patcher.patch(
+    inputs.overrides,
+    dryRun: dryRun,
+    registry: inputs.registry,
+  );
+  final result = PatchResult(
+    generated: patched.generated,
+    overridden: patched.overridden,
+    report: _filtered(patched.report, args),
+    unknownOverrideKeys: patched.unknownOverrideKeys,
+    shadowedOverrideKeys: patched.shadowedOverrideKeys,
+    unresolvedImports: patched.unresolvedImports,
+    changes: patched.changes,
+    dryRun: patched.dryRun,
+  );
+  _printPatch(result, args.option('overrides')!, format);
+  _applyGates(args, result.report);
+  if (args.flag('strict-keys') &&
+      (result.unknownOverrideKeys.isNotEmpty ||
+          result.shadowedOverrideKeys.isNotEmpty)) {
+    exitCode = 1;
+  }
+  return result.hasChanges;
+}
+
+AuditReport _filtered(AuditReport report, ArgResults args) => filterReport(
+      report,
+      ignore: args.multiOption('ignore'),
+      only: args.multiOption('only'),
+    );
+
+/// Sets the exit code for `--strict` and `--fail-on`.
+void _applyGates(ArgResults args, AuditReport report) {
+  final failOn = args.multiOption('fail-on');
+  if ((args.flag('strict') && !report.isClean) ||
+      report.findings.any((f) => failOn.contains(f.issue.name))) {
+    exitCode = 1;
+  }
+}
+
+void _runAudit(
+  EnumPatcher patcher,
+  _Inputs inputs,
+  ArgResults args,
+  String root,
+  String format,
+  double? minCoverage,
+) {
+  var report = _filtered(
+    patcher.patchDryRunReport(inputs.overrides, registry: inputs.registry),
+    args,
+  );
+  final writePath = args.option('write-baseline');
+  if (writePath != null) {
+    _writeFile(
+      p.join(root, writePath),
+      AuditBaseline.fromReport(report).toJsonString(),
+    );
+    stdout.writeln('  Wrote baseline to $writePath');
+    return;
+  }
+  final baselinePath = args.option('baseline');
+  if (baselinePath != null) {
+    report = AuditBaseline.parse(
+      File(p.join(root, baselinePath)).readAsStringSync(),
+    ).newFindingsOf(report);
+  }
+  _emit(
+    args,
+    root,
+    _renderAudit(report, args.option('overrides')!, format),
+  );
+  _applyGates(args, report);
+
+  if (args.flag('strict-keys')) {
+    final known = {
+      ...inputs.registry.stemsBySchemaKey.keys,
+    };
+    final unknown = inputs.overrides.bySchemaKey.keys
+        .where((key) => !known.contains(key))
+        .toList();
+    for (final key in unknown) {
+      stderr.writeln('  WARNING: override key "$key" is never applied');
+    }
+    if (unknown.isNotEmpty) exitCode = 1;
+  }
+
+  if (!args.flag('stats') && minCoverage == null) return;
+  final stats = patcher.stats(
+    inputs.overrides,
+    registry: inputs.registry,
+    ignore: args.multiOption('ignore'),
+    only: args.multiOption('only'),
+  );
+  // stderr keeps a JSON, SARIF or JUnit report on stdout parseable.
+  if (args.flag('stats')) stderr.writeln('  ${stats.describe()}');
+  if (minCoverage != null && stats.coverage < minCoverage) {
+    stderr.writeln(
+      'Coverage ${stats.coverage.toStringAsFixed(1)}% is below $minCoverage%.',
+    );
+    exitCode = 1;
+  }
+}
+
+void _runList(
+  EnumPatcher patcher,
+  _Inputs inputs,
+  NameCase? nameCase,
+  ArgResults args,
+  String root,
+  String format,
+) {
+  final selected = patcher.onlySchemes == null
+      ? null
+      : const RegistryBuilder()
+          .build(_currentSchemas(patcher, root))
+          .stemsBySchemaKey;
+  final only = args.multiOption('only');
+  final enums = [
+    for (final e in listEnums(
+      inputs.registry,
+      inputs.overrides,
+      nameCase: nameCase,
+    ))
+      if ((selected?.containsKey(e.entry.schemaKey) ?? true) &&
+          (only.isEmpty || matchesSchemaKey(e.entry.schemaKey, only)) &&
+          !matchesSchemaKey(e.entry.schemaKey, args.multiOption('ignore')))
+        e,
+  ];
+  _emit(
+    args,
+    root,
+    format == 'json'
+        ? '${const JsonEncoder.withIndent('  ').convert([
+                for (final e in enums) e.toJson(),
+              ])}\n'
+        : [
+            for (final e in enums) ...[
+              '${e.entry.schemaKey}  (${e.entry.className})\n',
+              for (final m in e.members)
+                '  ${m.value} = ${m.name}  [${m.source.name}]\n',
+            ],
+          ].join(),
+  );
+}
+
+/// Returns whether the change from the `--against` schemas is breaking.
+bool _runCompare(
   EnumPatcher patcher,
   ArgResults args,
   String root,
   String format,
-  bool dryRun,
-) async {
-  final result = patcher.patch(
-    _loadOverrides(p.join(root, args.option('overrides')!)),
-    dryRun: dryRun,
-    registry: await patcher.buildRegistryParallel(),
+) {
+  const builder = RegistryBuilder();
+
+  final only = args.multiOption('only');
+  final changes = diffEnums(
+    builder.build([
+      for (final path in args.multiOption('against'))
+        _readSchema(p.join(root, path)),
+    ]),
+    builder.build(_currentSchemas(patcher, root)),
+  )
+      .where(
+        (c) =>
+            (only.isEmpty || matchesSchemaKey(c.schemaKey, only)) &&
+            !matchesSchemaKey(c.schemaKey, args.multiOption('ignore')),
+      )
+      .toList();
+  _emit(
+    args,
+    root,
+    format == 'json'
+        ? '${const JsonEncoder.withIndent('  ').convert([
+                for (final c in changes) c.toJson(),
+              ])}\n'
+        : changes.isEmpty
+            ? '  No enum changes.\n'
+            : [
+                for (final c in changes)
+                  '  ${c.isBreaking ? 'BREAKING ' : ''}${c.describe()}\n',
+              ].join(),
   );
-  _printPatch(result, args.option('overrides')!, format);
-  if (args.flag('strict') && !result.report.isClean) exitCode = 1;
-  return result.hasChanges;
+  return changes.any((c) => c.isBreaking);
+}
+
+/// The configured schemas that exist, limited to `--scheme`.
+List<Map<String, Object?>> _currentSchemas(EnumPatcher patcher, String root) =>
+    [
+      for (final scheme in patcher.config.schemes)
+        if ((patcher.onlySchemes?.contains(scheme.name) ?? true) &&
+            File(p.join(root, scheme.schemaPath)).existsSync())
+          _readSchema(p.join(root, scheme.schemaPath)),
+    ];
+
+Map<String, Object?> _readSchema(String path) => const RegistryBuilder().decode(
+      File(path).readAsStringSync(),
+      source: path,
+    );
+
+void _writeFile(String path, String content) => File(path)
+  ..createSync(recursive: true)
+  ..writeAsStringSync(content);
+
+/// Prints [content], or writes it to `--output`.
+void _emit(ArgResults args, String root, String content) {
+  final output = args.option('output');
+  if (output == null) {
+    stdout.write(content);
+  } else {
+    _writeFile(p.join(root, output), content);
+  }
 }
 
 /// Returns whether any model moved (or, in a dry run, would move).
@@ -213,28 +479,27 @@ bool _runReorganize(EnumPatcher patcher, bool dryRun) {
   return true;
 }
 
-Future<AuditReport> _auditReport(
-  EnumPatcher patcher,
-  EnumOverrides overrides,
-) async =>
-    patcher.patchDryRunReport(
-      overrides,
-      registry: await patcher.buildRegistryParallel(),
-    );
-
 /// Writes a new overrides file, or prints the entries an existing one lacks:
 /// an existing file is hand-written, so it is never edited.
-Future<void> _runInit(
+void _runInit(
   EnumPatcher patcher,
+  _Inputs inputs,
+  ArgResults args,
   String root,
-  String overridesPath,
   bool dryRun,
-) async {
+) {
+  final overridesPath = args.option('overrides')!;
   final file = File(p.join(root, overridesPath));
   final exists = file.existsSync();
   final scaffold = scaffoldOverrides(
-    await _auditReport(patcher, _loadOverrides(file.path)),
+    _filtered(
+      patcher.patchDryRunReport(inputs.overrides, registry: inputs.registry),
+      args,
+    ),
     header: !exists,
+    suggestions: args.flag('suggest')
+        ? suggestNames(inputs.registry, inputs.overrides)
+        : const {},
   );
   if (scaffold.isEmpty) {
     stdout.writeln('  Every generated integer enum is named; nothing to add.');
@@ -265,7 +530,10 @@ Future<bool> _runPrune(
   final source = file.readAsStringSync();
   final result = pruneStaleNames(
     source,
-    await _auditReport(patcher, EnumOverrides.parse(source)),
+    patcher.patchDryRunReport(
+      EnumOverrides.parse(source),
+      registry: await patcher.buildRegistryParallel(),
+    ),
   );
   for (final entry in result.skipped.entries) {
     stderr.writeln(
@@ -286,6 +554,7 @@ Future<bool> _runPrune(
 /// Runs every stage in order, stopping at the first external tool that fails.
 Future<void> _runPipeline(
   EnumPatcher patcher,
+  Future<_Inputs> Function() inputs,
   ArgResults args,
   String root,
   String format,
@@ -294,11 +563,11 @@ Future<void> _runPipeline(
   _runPrepare(patcher, _loadPreps(p.join(root, prep)), prep, false);
   _runNormalize(patcher, false);
 
-  final generator = args.option('generator')?.split(' ') ??
+  final generator = args.option('generator')?.trim().split(RegExp(r'\s+')) ??
       ['dart', 'run', 'swagger_parser', '-f', args.option('config')!];
   if (!await _exec(generator, root)) return;
 
-  await _runPatch(patcher, args, root, format, false);
+  _runPatch(patcher, await inputs(), args, format, false);
   if (args.flag('reorganize')) _runReorganize(patcher, false);
   if (args.flag('build')) {
     await _exec([
@@ -396,7 +665,21 @@ void _printPatch(PatchResult result, String overridesPath, String format) {
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(result.toJson()));
     return;
   }
-  if (format == 'sarif' || format == 'github') {
+  for (final key in result.unknownOverrideKeys) {
+    stderr.writeln('  WARNING: override key "$key" is not in any schema');
+  }
+  for (final entry in result.shadowedOverrideKeys.entries) {
+    stderr.writeln(
+      '  WARNING: override key "${entry.key}" is ignored: its schema generates '
+      'the same file as "${entry.value}", which overwrites it',
+    );
+  }
+  for (final stem in result.unresolvedImports) {
+    stderr.writeln(
+      '  WARNING: import "$stem" is missing and is not an enum in any schema',
+    );
+  }
+  if (const {'sarif', 'github', 'gitlab', 'junit'}.contains(format)) {
     _printAudit(result.report, overridesPath, format);
     return;
   }
@@ -423,20 +706,6 @@ void _printPatch(PatchResult result, String overridesPath, String format) {
       stdout.writeln('  $overrideVerb (${entry.value}): ${entry.key}.dart');
     }
   }
-  for (final key in result.unknownOverrideKeys) {
-    stderr.writeln('  WARNING: override key "$key" is not in any schema');
-  }
-  for (final entry in result.shadowedOverrideKeys.entries) {
-    stderr.writeln(
-      '  WARNING: override key "${entry.key}" is ignored: its schema generates '
-      'the same file as "${entry.value}", which overwrites it',
-    );
-  }
-  for (final stem in result.unresolvedImports) {
-    stderr.writeln(
-      '  WARNING: import "$stem" is missing and is not an enum in any schema',
-    );
-  }
   if (result.dryRun) {
     for (final change in result.changes) {
       stdout.write(markdown ? '```diff\n${change.diff()}```\n' : change.diff());
@@ -446,157 +715,27 @@ void _printPatch(PatchResult result, String overridesPath, String format) {
   _printAudit(result.report, overridesPath, format);
 }
 
-void _printAudit(AuditReport report, String overridesPath, String format) {
-  switch (format) {
-    case 'json':
-      stdout.writeln(
-        const JsonEncoder.withIndent('  ').convert(report.toJson()),
-      );
-    case 'sarif':
-      stdout.write(SarifFormatter(overridesPath: overridesPath).format(report));
-    case 'github':
-      stdout.write(
-        GithubFormatter(overridesPath: overridesPath).format(report),
-      );
-    case 'markdown':
-      stdout.write(
+void _printAudit(AuditReport report, String overridesPath, String format) =>
+    stdout.write(_renderAudit(report, overridesPath, format));
+
+String _renderAudit(
+  AuditReport report,
+  String overridesPath,
+  String format,
+) =>
+    switch (format) {
+      'json' =>
+        '${const JsonEncoder.withIndent('  ').convert(report.toJson())}\n',
+      'sarif' =>
+        SarifFormatter(overridesPath: _uriPath(overridesPath)).format(report),
+      'github' => GithubFormatter(overridesPath: overridesPath).format(report),
+      'gitlab' =>
+        GitlabFormatter(overridesPath: _uriPath(overridesPath)).format(report),
+      'junit' => const JunitAuditFormatter().format(report),
+      'markdown' =>
         MarkdownAuditFormatter(overridesPath: overridesPath).format(report),
-      );
-    default:
-      stdout.write(AuditFormatter(overridesPath: overridesPath).format(report));
-  }
-}
+      _ => AuditFormatter(overridesPath: overridesPath).format(report),
+    };
 
-ArgParser _buildArgParser() => ArgParser()
-  ..addOption(
-    'root',
-    abbr: 'r',
-    defaultsTo: '.',
-    help: 'Project root that config paths are relative to.',
-    valueHelp: 'path',
-  )
-  ..addOption(
-    'config',
-    abbr: 'c',
-    defaultsTo: 'swagger_parser.yaml',
-    help: 'Path to swagger_parser.yaml, relative to --root.',
-    valueHelp: 'path',
-  )
-  ..addOption(
-    'overrides',
-    abbr: 'o',
-    defaultsTo: 'enum_overrides.yaml',
-    help: 'Path to enum_overrides.yaml, relative to --root.',
-    valueHelp: 'path',
-  )
-  ..addOption(
-    'prep',
-    abbr: 'p',
-    defaultsTo: 'schema_prep.yaml',
-    help: 'Path to schema_prep.yaml, relative to --root.',
-    valueHelp: 'path',
-  )
-  ..addFlag(
-    'strict',
-    negatable: false,
-    help: 'For patch and audit: exit non-zero when the audit finds any enum '
-        'needing attention.',
-  )
-  ..addFlag('json', negatable: false, help: 'Same as --format json.')
-  ..addOption(
-    'format',
-    abbr: 'f',
-    allowed: ['text', 'json', 'markdown', 'sarif', 'github'],
-    defaultsTo: 'text',
-    help: 'For patch and audit: how to print the report.',
-  )
-  ..addFlag(
-    'dry-run',
-    negatable: false,
-    help: 'For prepare, normalize, patch, reorganize, init and prune: write '
-        'nothing; report what would change.',
-  )
-  ..addFlag(
-    'check',
-    negatable: false,
-    help:
-        'For prepare, normalize, patch, reorganize and prune: like --dry-run, '
-        'and exit non-zero when anything would change. For CI.',
-  )
-  ..addOption(
-    'write-baseline',
-    help: 'For audit: save the current findings to this file and exit.',
-    valueHelp: 'path',
-  )
-  ..addOption(
-    'baseline',
-    help: 'For audit: ignore the findings saved in this file, so only new ones '
-        'are reported and fail --strict.',
-    valueHelp: 'path',
-  )
-  ..addOption(
-    'unknown-member',
-    help: 'For patch: add a member of this name to each generated enum and '
-        'decode unrecognised values to it (@MappableEnum defaultValue).',
-    valueHelp: 'name',
-  )
-  ..addMultiOption(
-    'scheme',
-    abbr: 's',
-    help: 'Only work on this swagger_parser scheme (repeatable). Not for '
-        'reorganize.',
-    valueHelp: 'name',
-  )
-  ..addOption(
-    'serializer',
-    allowed: ['dart_mappable', 'json_serializable'],
-    defaultsTo: 'dart_mappable',
-    help: 'For patch and run: which enum files to emit.',
-  )
-  ..addOption(
-    'generator',
-    help: 'For run: the generation command, split on spaces. Defaults to '
-        '"dart run swagger_parser -f <config>".',
-    valueHelp: 'command',
-  )
-  ..addFlag(
-    'reorganize',
-    defaultsTo: true,
-    help: 'For run: reorganize the models after patching.',
-  )
-  ..addFlag(
-    'build',
-    defaultsTo: true,
-    help: 'For run: run build_runner at the end.',
-  )
-  ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this usage.')
-  ..addFlag('version', negatable: false, help: 'Print the version.');
-
-String _usage(ArgParser parser) => '''
-Prepare an OpenAPI export for generation, then name, complete and audit the
-integer enums swagger_parser makes of it.
-
-Usage: dart run openapi_enum_patch <command> [options]
-
-Commands:
-  prepare     Apply the schema_prep.yaml passes to each schema: name
-              hash-named components, hoist repeated inline enums, keep one
-              request media type, and replace response envelopes with their
-              payload. Run FIRST, before normalize.
-  normalize   Rewrite {version} path templates and qualify bare schema names.
-              Run BEFORE swagger_parser.
-  patch       Generate skipped enum files, apply overrides, print the audit.
-              Run AFTER swagger_parser. (default)
-  audit       Print the audit only, changing nothing. With --strict it is a
-              CI gate. Run any time.
-  reorganize  Group flat models into per-namespace folders and strip the
-              redundant prefix from their type names. Run AFTER patch and
-              BEFORE build_runner.
-  init        Scaffold enum_overrides.yaml entries for the unnamed enums.
-  prune       Remove names for values the schema no longer declares.
-  run         prepare, normalize, generate, patch, reorganize, build_runner.
-
-Schemas may be JSON or YAML; the format is taken from the file extension
-(.json, .yaml, .yml) and sniffed from the content for anything else.
-
-${parser.usage}''';
+/// CI viewers expect `/`, whatever the host uses.
+String _uriPath(String path) => p.split(path).join('/');

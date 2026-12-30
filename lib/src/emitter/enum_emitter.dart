@@ -27,7 +27,7 @@ class ResolvedMembers {
     final declared = entry.values.toSet();
     final values = <Object>[
       ...entry.values,
-      ...override.extra.where((value) => !declared.contains(value)),
+      ...override.extra.toSet().difference(declared),
     ];
 
     // Pass 1 — the identifier each value asks for.

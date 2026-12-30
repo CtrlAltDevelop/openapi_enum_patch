@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.7.0 - 2026-12-30
+
+Added:
+
+- `list` command and `listEnums`: every enum, its members and where each name
+  comes from.
+- `compare --against` command and `diffEnums`: values added or removed between
+  schema versions; `--check` fails on removals.
+- `--ignore` / `--only` (`filterReport`, `matchesSchemaKey`).
+- `--fail-on <issue>` and `--strict-keys` CI gates.
+- `audit --stats` / `--min-coverage` (`AuditStats`, `EnumPatcher.stats`).
+- `--format junit` (`JunitAuditFormatter`) and `--format gitlab`
+  (`GitlabFormatter`).
+- `--output <path>` for `audit`, `list` and `compare`.
+- `--merge-overrides` (`mergeOverrides`).
+- `--name-case camel|snake` (`NameCase`, `applyNameCase`).
+- `init --suggest` (`suggestNames`; `scaffoldOverrides(suggestions:)`).
+- A top-level `schema_path` in `swagger_parser.yaml` is read; before, such a
+  config silently did nothing. Its component names are not prefixed
+  (`SchemeConfig.namespaced`). Check the `--dry-run` output after upgrading.
+
+Fixed:
+
+- A `null` or repeated value in `enum` shifted the names, descriptions and
+  deprecations onto the wrong members.
+- `x-ms-enum` values written as text now match integer values.
+- An empty override name (`0:`) generated a member called `null$`.
+- A value repeated under `extra` generated two members.
+- A carriage return in a description produced a file that does not compile.
+- `normalize` left the `version` parameter behind when declared on the path
+  itself or through a `$ref`.
+- `normalize` / `prepare` wrote YAML that changed or corrupted strings holding
+  carriage returns or control characters.
+- `patch` reported every enum as changed (failing `--check`) on a CRLF checkout.
+- `|` or a line break in a value broke the Markdown report table.
+- `--write-baseline` failed when the folder did not exist, and `--generator`
+  with repeated spaces passed empty arguments.
+
+Faster:
+
+- `patch` no longer rewrites enum files whose content is unchanged.
+- Dry-run diffs only compare the lines between the shared start and end.
+- `reorganize` looks up each identifier once instead of once per suffix.
+
 ## 1.6.1
 
 No change to the package's API or behaviour.
